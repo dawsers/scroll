@@ -841,13 +841,16 @@ static void workspace_visible_extent(struct sway_workspace *workspace,
 		if (con->pending.filtered) {
 			continue;
 		}
+		if (container_is_sticky_or_child(con)) {
+			continue;
+		}
 		if (!workspace_container_visible(workspace, con)) {
 			continue;
 		}
 		if (con->pending.children) {
 			workspace_visible_extent(workspace, con->pending.children, min_y, max_y);
 		}
-		if (con->pending.parent) {
+		if (con->pending.parent || container_is_floating(con)) {
 			const double gap = layout_transform_workspace_scale(workspace, false) *
 				workspace->gaps_inner;
 			struct wlr_fbox box;
