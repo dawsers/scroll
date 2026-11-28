@@ -1067,6 +1067,7 @@ static int scroll_container_get_geometry(lua_State *L) {
 		lua_pushnil(L);
 		return 1;
 	}
+	lua_createtable(L, 0, 4);
 	struct sway_layout_transform transform;
 	layout_transform_container_get(container, false, &transform);
 	lua_pushnumber(L, layout_transform_x(&transform, container->pending.x));
