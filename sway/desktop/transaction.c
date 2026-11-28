@@ -566,18 +566,20 @@ static void animate_view(struct sway_container *con,
 		double ratio = root->width >= root->height ?
 			h / (h + 2 * size * scale) :
 			w / (w + 2 * size * scale);
-		// Coordinates relative to center
-		const bool pans = layout_container_pans(con);
-		const double cx = con->animation.x.value +
-			(pans ? workspace->animation.pan_x.value : 0.0);
-		const double cy = con->animation.y.value +
-			(pans ? workspace->animation.pan_y.value : 0.0);
-		double x = 0.5 * root->width - cx;
-		double y = 0.5 * root->height - cy;
-		double proj_x = 0.5 * root->width - x / ratio;
-		double proj_y = 0.5 * root->height - y / ratio;
-		sx = decoration->node.x + proj_x - cx;
-		sy = decoration->node.y + proj_y - cx;
+		double gx, gy;
+		wlr_scene_node_coords(&decoration->node, &gx, &gy);
+		// The light is at the center of root, and we want to compute the shadow
+		// for the container in screen space
+		double cx = gx, cy = gy;
+		layout_overview_workspaces_global_to_screen(workspace, &cx, &cy);
+		const double light_x = root->x + 0.5 * root->width;
+		const double light_y = root->y + 0.5 * root->height;
+		double proj_x = light_x - (light_x - cx) / ratio;
+		double proj_y = light_y - (light_y - cy) / ratio;
+		// Back to global coordinates
+		layout_overview_workspaces_screen_to_global(workspace, &proj_x, &proj_y);
+		sx = decoration->node.x + proj_x - gx;
+		sy = decoration->node.y + proj_y - gy;
 		sw = width / ratio;
 		sh = height / ratio;
 	} else {
