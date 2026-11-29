@@ -5,6 +5,7 @@
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/view.h"
+#include "sway/tree/virtual_output.h"
 #include "list.h"
 #include "sway/log.h"
 
@@ -47,6 +48,8 @@ static void do_reload(void *data) {
 	list_free_items_and_destroy(bar_ids);
 
 	root_for_each_container(title_bar_update_iterator, NULL);
+
+	virtual_outputs_apply_config();
 
 	arrange_root();
 }

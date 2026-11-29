@@ -345,6 +345,20 @@ struct workspace_config {
 	struct sway_scroller_modifiers layout_default_modifiers;
 };
 
+/**
+ * Stores configuration for a virtual output, regardless of whether the virtual
+ * output exists.
+ */
+struct virtual_output_config {
+	char *name;
+	enum wlr_direction direction;
+	double fraction;
+	int gap;
+	// Overrides for its workspaces
+	enum sway_container_layout layout_type;
+	struct sway_scroller_modifiers layout_default_modifiers;
+};
+
 enum pango_markup_config {
 	PANGO_MARKUP_DISABLED = false,
 	PANGO_MARKUP_ENABLED = true,
@@ -520,6 +534,7 @@ struct sway_config {
 	list_t *bars;
 	list_t *cmd_queue;
 	list_t *workspace_configs;
+	list_t *virtual_output_configs;
 	list_t *output_configs;
 	list_t *input_configs;
 	list_t *input_type_configs;
@@ -826,6 +841,8 @@ void free_bar_config(struct bar_config *bar);
 void free_bar_binding(struct bar_binding *binding);
 
 void free_workspace_config(struct workspace_config *wsc);
+
+void free_virtual_output_config(struct virtual_output_config *voc);
 
 /**
  * Updates the value of config->font_height based on the metrics for title's

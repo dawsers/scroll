@@ -803,7 +803,7 @@ set|plus|minus|toggle <amount>
 	Moves the focused container to previously focused workspace.
 
 *move* [container|window] [to] output <name-or-id>|current
-	Moves the focused container to the specified output.
+	Moves the focused container to the specified (virtual) output.
 
 *move* [container|window] [to] output up|right|down|left
 	Moves the focused container to next output in the specified
@@ -813,10 +813,10 @@ set|plus|minus|toggle <amount>
 	Moves the focused container to the scratchpad.
 
 *move* workspace [to] output <name-or-id>|current
-	Moves the focused workspace to the specified output.
+	Moves the focused workspace to the specified (virtual) output.
 
 *move* workspace to [output] <name-or-id>|current
-	Moves the focused workspace to the specified output.
+	Moves the focused workspace to the specified (virtual) output.
 
 *move* workspace [to] output up|right|down|left
 	Moves the focused workspace to next output in the specified direction.
@@ -1877,24 +1877,76 @@ The default colors are:
 	state. Using _allow_ or _deny_ controls the window's ability to set itself
 	as urgent. By default, windows are allowed to set their own urgency.
 
-*virtual_output* split [h|v|reset] [<fraction>] [<gap>]
-	Splits the virtual output containing the focused workspace horizontally
-	(_h_) or vertically (_v_), creating a new virtual output with its own
-	workspace. The original virtual output retains a _fraction_ (0.1-0.9) of
-	the total size, leaving an empty gap of integer _gap_ pixels between the
-	two virtual outputs. Each virtual output has its own list of workspaces and
-	its own independent layout. A virtual output can be split again, so a
-	physical output may contain any number of virtual outputs whose combined
-	area is the area of the physical output.
+*virtual_output* [<name>] split [left|right|up|down|reset] [<fraction>] [<gap>]
+	Splits a virtual output, creating a new virtual output in the given
+	direction (_right_ by default). The original virtual output keeps a
+	_fraction_ (0.1-0.9) of the total size and its workspaces, except those
+	assigned to the new one (see *workspace* <name> output), leaving an empty
+	gap of integer _gap_ pixels between the two virtual	outputs. Each virtual
+	output has its own list of workspaces and its own independent layout. A
+	virtual output can be split again, so a physical output may contain any
+	number of virtual outputs whose combined area is the area of the physical
+	output.
 
-	_reset_ undoes the split containing the current virtual output, moving the
-	workspaces of the removed virtual outputs into the surviving one.
+	Virtual outputs are named after their position. An output that is not
+	split has a single virtual output with the name of the physical output.
+	Splitting a virtual output _name_ creates _name_:0 (left or top) and
+	_name_:1 (right or bottom). For example, splitting _DP-2_ creates _DP-2:0_
+	and _DP-2:1_, and splitting _DP-2:1_ creates _DP-2:1:0_ and _DP-2:1:1_.
+	Virtual output names can be used in *focus output* and *move* commands,
+	and to assign workspaces with *workspace* <name> output.
 
-*virtual_output* toggle
+	When an output is disabled, its workspaces remember their virtual output,
+	and return to it when the output is enabled again.
+
+	Without a _name_, the command splits the virtual output of the focused
+	workspace. This cannot be used in the config file.
+
+	With a _name_, the split is stored, and it is applied whenever there is a
+	virtual output with that name: when the command runs, when its output is
+	enabled, and when the config is reloaded. This is the form to use in the
+	config file, where it can name outputs that are not connected yet, and 
+	virtual outputs created by other splits:
+
+```
+virtual_output DP-2 split right 0.6 10
+virtual_output DP-2:1 split down
+```
+
+	_reset_ undoes the split containing the virtual output, moving the
+	workspaces of the removed virtual outputs into the surviving one, which
+	takes the name of the split virtual output. It also forgets the splits
+	stored for that name and for the virtual outputs that were inside it,
+	until the config is reloaded. It cannot be used in the config file.
+
+*virtual_output* [<name>] toggle
 	Maximizes/restores the virtual output. When enabled, the active virtual
 	output takes the whole physical output, making the other virtual outputs
 	invisible. Focusing a workspace of a different virtual output makes that
-	virtual output the active one.
+	virtual output the active one. _name_ is the name of the physical output or
+	one of its virtual outputs, by default the one of the focused workspace.
+	It cannot be used in the config file.
+
+*virtual_output* <name> layout_type horizontal|vertical
+	Sets the orientation of the layout for the workspaces created in this
+	virtual output, instead of the one of its output.
+
+*virtual_output* <name> layout_default_mode <set_mode arguments>
+	Overrides the global and output defaults for the initial mode modifiers
+	assigned to workspaces created in this virtual output. See the *set_mode*
+	command for arguments and meaning. The per-workspace *layout_default_mode*
+	command has priority.
+
+	Both options can be given in the same command. They work like the ones of
+	the *output* command (see *scroll-output*(5)), and they can be used in the
+	config file. They also apply to their children, split virtual outputs,
+	unless they have their own.
+
+```
+virtual_output DP-2 layout_type vertical layout_default_mode h
+virtual_output DP-2 split right
+virtual_output DP-2:1 layout_type horizontal
+```
 
 *workspace* [--no-auto-back-and-forth] [number] <[num:]name>
 	Switches to the specified workspace. The _num:_ portion of the name is
@@ -1938,7 +1990,11 @@ The default colors are:
 	Multiple outputs can be listed and the first available will be used. If the
 	workspace gets placed on an output further down the list and an output that
 	is higher on the list becomes available, the workspace will be moved to the
-	higher priority output.
+	higher priority output. An output can also be the name of a virtual output
+	(see *virtual_output*), for example _DP-2:1_. A virtual output becomes
+	available when a split or reset gives it that name, which also brings the
+	workspaces of its physical output that are assigned to it. The splits of
+	the config are applied before the output gets its workspaces.
 
 	This command does not affect existing workspaces. To move an existing
 	workspace, use the _move_ command in combination with the _workspace_
@@ -1946,9 +2002,9 @@ The default colors are:
 	to the workspace before moving).
 
 *workspace* <name> layout_default_mode <set_mode arguments>
-	Overrides the global and output defaults for the initial mode modifiers
-	assigned when this workspace is created. See the *set_mode* command for
-	arguments and meaning.
+	Overrides the global, output and virtual output defaults for the initial
+	mode modifiers assigned when this workspace is created. See the *set_mode*
+	command for arguments and meaning.
 
 	There is also a global command *layout_default_mode*, that affects all
 	workspaces, and another	per-output *layout_default_mode* command that only
@@ -2004,7 +2060,7 @@ set $lua_scripts /home/xxxx/.config/scroll/scripts
 
 # Examples
 # split the virtual output of workspace 1 as soon as it gets created
-lua $lua_scripts/workspace_exec.lua 1 virtual_output split v 0.5
+lua $lua_scripts/workspace_exec.lua 1 virtual_output split right 0.5
 # open a kitty terminal every time terminal 1 is created
 lua $lua_scripts/workspace_exec.lua 1 exec kitty
 ```

@@ -8,6 +8,7 @@
 
 struct sway_output;
 struct sway_workspace;
+struct virtual_output_config;
 
 /*
  * A physical output is divided into one or more virtual outputs. Every virtual
@@ -49,13 +50,15 @@ struct sway_virtual_output {
 void output_virtual_outputs_create(struct sway_output *output);
 void output_virtual_outputs_destroy(struct sway_output *output);
 
+/* Create a workspace in every virtual output of output that has none. */
+void output_virtual_outputs_populate(struct sway_output *output);
+
 /* Recompute every virtual output's geometry for output. */
 void output_virtual_outputs_update_geometry(struct sway_output *output);
 
 /* Recompute geometry, then re-arrange every workspace of output. */
 void output_virtual_outputs_arrange(struct sway_output *output);
 
-struct sway_virtual_output *output_virtual_outputs_get_default(struct sway_output *output);
 struct sway_virtual_output *output_virtual_outputs_get_active(struct sway_output *output);
 struct sway_virtual_output *virtual_output_by_name(const char *name);
 
@@ -73,9 +76,14 @@ void virtual_output_attach_workspace(struct sway_virtual_output *vo, struct sway
 void virtual_output_detach_workspace(struct sway_workspace *ws);
 void virtual_output_sort_workspaces(struct sway_virtual_output *vo);
 
+struct virtual_output_config *virtual_output_find_config(const char *name);
+
+/* Applies the virtual output splits defined in the config. */
+void virtual_outputs_apply_config(void);
+
 /* Commands */
-void virtual_output_split(struct sway_virtual_output *vo,
-		enum sway_virtual_output_split split, double fraction, int gap);
+bool virtual_output_split(struct sway_virtual_output *vo,
+		enum wlr_direction direction, double fraction, int gap);
 void virtual_output_split_reset(struct sway_virtual_output *vo);
 void virtual_output_toggle_maximize(struct sway_output *output);
 

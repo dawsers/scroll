@@ -129,6 +129,12 @@ void free_config(struct sway_config *config) {
 		}
 		list_free(config->workspace_configs);
 	}
+	if (config->virtual_output_configs) {
+		for (int i = 0; i < config->virtual_output_configs->length; i++) {
+			free_virtual_output_config(config->virtual_output_configs->items[i]);
+		}
+		list_free(config->virtual_output_configs);
+	}
 	if (config->output_configs) {
 		for (int i = 0; i < config->output_configs->length; i++) {
 			free_output_config(config->output_configs->items[i]);
@@ -240,6 +246,7 @@ static void config_defaults(struct sway_config *config) {
 	if (!(config->modes = create_list())) goto cleanup;
 	if (!(config->bars = create_list())) goto cleanup;
 	if (!(config->workspace_configs = create_list())) goto cleanup;
+	if (!(config->virtual_output_configs = create_list())) goto cleanup;
 	if (!(config->animations = animation_config_create())) goto cleanup;
 	if (!(config->criteria = create_list())) goto cleanup;
 	if (!(config->no_focus = create_list())) goto cleanup;

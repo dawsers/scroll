@@ -472,9 +472,8 @@ static struct cmd_results *cmd_move_workspace(int argc, char **argv) {
 		return cmd_results_new(CMD_SUCCESS, NULL);
 	}
 	if (target_vo) {
-		// Moving a workspace to a virtual output of the same physical output
+		// The virtual output may be in another physical output
 		workspace_move_to_virtual_output(workspace, target_vo);
-		arrange_output(old_output);
 	} else {
 		int center_x = workspace->width / 2 + workspace->x,
 			center_y = workspace->height / 2 + workspace->y;
@@ -485,9 +484,10 @@ static struct cmd_results *cmd_move_workspace(int argc, char **argv) {
 				"Can't find output with name/direction '%s'", argv[0]);
 		}
 		workspace_move_to_output(workspace, new_output);
-
-		arrange_output(old_output);
-		arrange_output(new_output);
+	}
+	arrange_output(old_output);
+	if (workspace->output != old_output) {
+		arrange_output(workspace->output);
 	}
 
 	struct sway_seat *seat = config->handler_context.seat;

@@ -856,8 +856,84 @@ order doesn't matter.
 
 You can set config-time defaults by using the `layout_default_mode` commands.
 There is a global one, another affects only workspaces local to a named output,
-and the last one only affects a named workspace. Search `man 5 scroll` and
-`man 5 scroll-output` for the `layout_default_mode` commands.
+another those of a named virtual output, and the last one only affects a named
+workspace. Search `man 5 scroll` and `man 5 scroll-output` for the
+`layout_default_mode` commands.
+
+### Virtual Outputs
+
+*scroll* supports virtual outputs. A virtual output is a split of a physical
+output. You can split an output (and a virtual output) as many times as you
+want, using the command `virtual_output` (`man 5 scroll`).
+
+``` config
+virtual_output [<name>] split [left|right|up|down] [<fraction>] [<gap>]
+virtual_output [<name>] split reset
+virtual_output [<name>] toggle [on|off]
+virtual_output <name> layout_type horizontal|vertical
+virtual_output <name> layout_default_mode <set_mode arguments>
+```
+
+Commands that work with outputs (`focus output`, `move ... to output`,
+`workspace <name> output`, `workspace next_on_output`), can use virtual outputs
+too..
+
+#### Names
+
+Virtual outputs are named after their position, so you always know what a
+virtual output will be called before it exists, so you can use them in your
+config file.
+
+* The only virtual output of an output that is not split has the name of the
+  output (its connector name, like `DP-2`).
+* Splitting a virtual output called `name` replaces it with two: `name:0` is
+  the left or top part, and `name:1` is the right or bottom part.
+* Removing a split updates the name of the remaining virtual output to be
+  the name of the one that was split.
+
+#### Toggling
+
+A virtual output can be *toggled*. This maximizes the active virtual output to
+cover the whole physical output, while its other virtual outputs are hidden.
+Changing focus to a different virtual output, makes that virtual output the
+visible one.
+
+#### Assigning Workspaces to Virtual Outputs
+
+`workspace <name> output <outputs...>` accepts names of virtual outputs. As
+with outputs, you can list several, and *scroll* will use the first one that
+exists.
+
+```
+workspace 3 output DP-2:1 DP-2 eDP-1
+```
+
+Workspace 3 goes to `DP-2:1` if `DP-2` is split, to `DP-2` if it is not, and
+to `eDP-1` if `DP-2` is not connected.
+
+#### Using Virtual Outputs in your config
+
+You can also pre-configure virtual output splits in your configuration, so
+they are available when *scroll* starts. Workspaces also allow virtual outputs
+to be used in their priority lists, so you are sure *scroll* assigns each
+workspace to the virtual output of your choice. For example, split an
+ultra-wide output in three:
+
+``` config
+# A narrow column on each side for chat and terminals, and a wide one in the
+# middle, with their workspaces:
+
+virtual_output DP-2 split right 0.25 10
+virtual_output DP-2:1 split right 0.6667 10
+
+workspace 1 output DP-2:1:0
+workspace 2 output DP-2:0
+workspace 3 output DP-2:1:1
+
+# The side columns are narrow, stack their windows
+virtual_output DP-2:0 layout_type vertical
+virtual_output DP-2:1:1 layout_type vertical
+```
 
 ### Infinite Canvas
 
@@ -1586,7 +1662,7 @@ scroll.add_callback("workspace_create", on_create_ws, nil)
 Examples:
 
 ```
-lua $lua_scripts/workspace_exec.lua 1 virtual_output split v 0.5
+lua $lua_scripts/workspace_exec.lua 1 virtual_output split right 0.5
 lua $lua_scripts/workspace_exec.lua 3 exec kitty yazi
 lua $lua_scripts/workspace_exec.lua 1 exec kitty
 ```

@@ -95,10 +95,16 @@ struct sway_workspace {
 
 struct workspace_config *workspace_find_config(const char *ws_name);
 
+struct sway_output *workspace_get_assigned_output(const char *ws_name,
+		struct sway_virtual_output **vo);
+
 struct sway_output *workspace_get_initial_output(const char *name);
 
 struct sway_workspace *workspace_create(struct sway_output *output,
 		const char *name);
+
+struct sway_workspace *workspace_create_in_virtual_output(
+		struct sway_virtual_output *vo, const char *name);
 
 void workspace_destroy(struct sway_workspace *workspace);
 
@@ -107,6 +113,8 @@ void workspace_begin_destroy(struct sway_workspace *workspace);
 void workspace_consider_destroy(struct sway_workspace *ws);
 
 char *workspace_next_name(const char *output_name);
+
+char *workspace_next_name_in_virtual_output(struct sway_virtual_output *vo);
 
 struct sway_workspace *workspace_auto_back_and_forth(
 		struct sway_workspace *workspace);
@@ -172,8 +180,10 @@ void workspace_output_raise_priority(struct sway_workspace *workspace,
 void workspace_output_add_priority(struct sway_workspace *workspace,
 		struct sway_output *output);
 
+void workspace_virtual_output_raise_priority(struct sway_workspace *ws);
+
 struct sway_output *workspace_output_get_highest_available(
-		struct sway_workspace *ws);
+		struct sway_workspace *ws, struct sway_virtual_output **vo);
 
 void workspace_detect_urgent(struct sway_workspace *workspace);
 

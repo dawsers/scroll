@@ -808,12 +808,30 @@ static void modifiers_merge(struct sway_scroller_modifiers *dst, struct sway_scr
 	}
 }
 
+static void virtual_output_config_merge(struct sway_virtual_output *vo,
+		struct sway_scroller_modifiers *modifiers,
+		enum sway_container_layout *type) {
+	if (!vo) {
+		return;
+	}
+	virtual_output_config_merge(vo->parent, modifiers, type);
+	struct virtual_output_config *voc = virtual_output_find_config(vo->name);
+	if (voc) {
+		modifiers_merge(modifiers, &voc->layout_default_modifiers);
+		if (voc->layout_type != L_NONE) {
+			*type = voc->layout_type;
+		}
+	}
+}
+
 void layout_modifiers_init(struct sway_workspace *workspace) {
 	struct sway_scroller *layout = &workspace->layout;
 	struct sway_scroller_modifiers modifiers = config->layout_default_modifiers;
 	if (workspace && workspace->output) {
 		modifiers_merge(&modifiers, &workspace->output->scroller_options.default_modifiers);
 		layout->type = output_get_default_layout(workspace->output);
+		virtual_output_config_merge(workspace->virtual_output, &modifiers,
+				&layout->type);
 	} else {
 		if (config->default_layout != L_NONE) {
 			layout->type = config->default_layout;

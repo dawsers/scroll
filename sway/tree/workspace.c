@@ -153,17 +153,36 @@ struct workspace_config *workspace_find_config(const char *ws_name) {
 	return NULL;
 }
 
+// Returns the first available output of a list of names, and if it is a virtual
+// output, returns it in vo, too
+static struct sway_output *first_available_output(list_t *names,
+		struct sway_virtual_output **vo) {
+	*vo = NULL;
+	for (int i = 0; i < names->length; i++) {
+		const char *name = names->items[i];
+		*vo = virtual_output_by_name(name);
+		struct sway_output *output =
+			*vo ? (*vo)->output : output_by_name_or_id(name);
+		if (output) {
+			return output;
+		}
+	}
+	return NULL;
+}
+
+struct sway_output *workspace_get_assigned_output(const char *ws_name,
+		struct sway_virtual_output **vo) {
+	*vo = NULL;
+	struct workspace_config *wsc = workspace_find_config(ws_name);
+	return wsc ? first_available_output(wsc->outputs, vo) : NULL;
+}
+
 struct sway_output *workspace_get_initial_output(const char *name) {
 	// Check workspace configs for a workspace<->output pair
-	struct workspace_config *wsc = workspace_find_config(name);
-	if (wsc) {
-		for (int i = 0; i < wsc->outputs->length; i++) {
-			struct sway_output *output =
-				output_by_name_or_id(wsc->outputs->items[i]);
-			if (output) {
-				return output;
-			}
-		}
+	struct sway_virtual_output *vo;
+	struct sway_output *output = workspace_get_assigned_output(name, &vo);
+	if (output) {
+		return output;
 	}
 	// Otherwise try to put it on the focused output
 	struct sway_seat *seat = input_manager_current_seat();
@@ -181,12 +200,22 @@ struct sway_workspace *workspace_create(struct sway_output *output,
 		const char *name) {
 	sway_assert(name, "NULL name given to workspace_create");
 
+	struct sway_virtual_output *vo = NULL;
 	if (output == NULL) {
-		output = workspace_get_initial_output(name);
+		output = workspace_get_assigned_output(name, &vo);
+		if (!output) {
+			output = workspace_get_initial_output(name);
+		}
 	}
+	// A new workspace of an output goes to its active virtual output
+	return workspace_create_in_virtual_output(
+			vo ? vo : output_virtual_outputs_get_active(output), name);
+}
 
-	sway_log(SWAY_DEBUG, "Adding workspace %s for output %s", name,
-			output->wlr_output->name);
+struct sway_workspace *workspace_create_in_virtual_output(
+		struct sway_virtual_output *vo, const char *name) {
+	struct sway_output *output = vo->output;
+	sway_log(SWAY_DEBUG, "Adding workspace %s for output %s", name, vo->name);
 
 	struct sway_workspace *ws = calloc(1, sizeof(struct sway_workspace));
 	if (!ws) {
@@ -265,6 +294,7 @@ struct sway_workspace *workspace_create(struct sway_output *output,
 	// If not already added, add the output to the lowest priority
 	workspace_output_add_priority(ws, output);
 
+	virtual_output_attach_workspace(vo, ws);
 	output_add_workspace(output, ws);
 	output_sort_workspaces(output);
 
@@ -378,30 +408,19 @@ void workspace_consider_destroy(struct sway_workspace *ws) {
 	workspace_begin_destroy(ws);
 }
 
-static bool workspace_valid_on_output(const char *output_name,
+static bool workspace_valid_on_output(struct sway_virtual_output *vo,
 		const char *ws_name) {
-	struct workspace_config *wsc = workspace_find_config(ws_name);
-	struct sway_output *output = output_by_name_or_id(output_name);
-	if (!output) {
-		return false;
-	}
-	if (!wsc) {
+	if (!workspace_find_config(ws_name)) {
 		return true;
 	}
-
-	for (int i = 0; i < wsc->outputs->length; i++) {
-		struct sway_output *ws_output =
-			output_by_name_or_id(wsc->outputs->items[i]);
-		if (ws_output) {
-			return ws_output == output;
-		}
-	}
-
-	return false;
+	// Assigned to the physical output, it can be in any of its virtual outputs
+	struct sway_virtual_output *ws_vo;
+	return workspace_get_assigned_output(ws_name, &ws_vo) == vo->output &&
+		(!ws_vo || ws_vo == vo);
 }
 
 static void workspace_name_from_binding(const struct sway_binding * binding,
-		const char* output_name, int *min_order, char **earliest_name) {
+		struct sway_virtual_output *vo, int *min_order, char **earliest_name) {
 	char *cmdlist = strdup(binding->command);
 	char *dup = cmdlist;
 	char *name = NULL;
@@ -462,7 +481,7 @@ static void workspace_name_from_binding(const struct sway_binding * binding,
 
 		// make sure that the workspace can appear on the given
 		// output
-		if (!workspace_valid_on_output(output_name, _target)) {
+		if (!workspace_valid_on_output(vo, _target)) {
 			free(_target);
 			free(dup);
 			return;
@@ -480,27 +499,22 @@ static void workspace_name_from_binding(const struct sway_binding * binding,
 	free(dup);
 }
 
-char *workspace_next_name(const char *output_name) {
+char *workspace_next_name_in_virtual_output(struct sway_virtual_output *vo) {
 	sway_log(SWAY_DEBUG, "Workspace: Generating new workspace name for output %s",
-			output_name);
+			vo->name);
 	// Scan for available workspace names by looking through output-workspace
 	// assignments primarily, falling back to bindings and numbers.
 	struct sway_mode *mode = config->current_mode;
-
-	struct sway_output *output = output_by_name_or_id(output_name);
-	if (!output) {
-		return NULL;
-	}
 
 	int order = INT_MAX;
 	char *target = NULL;
 	for (int i = 0; i < mode->keysym_bindings->length; ++i) {
 		workspace_name_from_binding(mode->keysym_bindings->items[i],
-				output_name, &order, &target);
+				vo, &order, &target);
 	}
 	for (int i = 0; i < mode->keycode_bindings->length; ++i) {
 		workspace_name_from_binding(mode->keycode_bindings->items[i],
-				output_name, &order, &target);
+				vo, &order, &target);
 	}
 	for (int i = 0; i < config->workspace_configs->length; ++i) {
 		// Unlike with bindings, this does not guarantee order
@@ -508,20 +522,9 @@ char *workspace_next_name(const char *output_name) {
 		if (workspace_by_name(wsc->workspace)) {
 			continue;
 		}
-		bool found = false;
-		for (int j = 0; j < wsc->outputs->length; ++j) {
-			struct sway_output *ws_output =
-				output_by_name_or_id(wsc->outputs->items[j]);
-			if (ws_output) {
-				if (ws_output == output) {
-					found = true;
-					free(target);
-					target = strdup(wsc->workspace);
-				}
-				break;
-			}
-		}
-		if (found) {
+		if (workspace_valid_on_output(vo, wsc->workspace)) {
+			free(target);
+			target = strdup(wsc->workspace);
 			break;
 		}
 	}
@@ -535,6 +538,13 @@ char *workspace_next_name(const char *output_name) {
 		snprintf(name, sizeof(name), "%u", ws_num++);
 	} while (workspace_by_number(name));
 	return strdup(name);
+}
+
+char *workspace_next_name(const char *output_name) {
+	// A new workspace of an output goes to its active virtual output
+	struct sway_virtual_output *vo = output_virtual_outputs_get_active(
+			output_by_name_or_id(output_name));
+	return vo ? workspace_next_name_in_virtual_output(vo) : NULL;
 }
 
 static bool _workspace_by_number(struct sway_workspace *ws, void *data) {
@@ -1055,9 +1065,25 @@ static int workspace_output_get_priority(struct sway_workspace *ws,
 	return index_name < 0 || index_id < index_name ? index_id : index_name;
 }
 
+static int workspace_output_get_first_priority(struct sway_workspace *ws,
+		struct sway_output *output) {
+	char identifier[128];
+	output_get_identifier(identifier, sizeof(identifier), output);
+	const char *name = output->wlr_output->name;
+	const size_t length = strlen(name);
+	for (int i = 0; i < ws->output_priority->length; ++i) {
+		const char *item = ws->output_priority->items[i];
+		if (strcmp(item, identifier) == 0 || (strncmp(item, name, length) == 0 &&
+				(item[length] == '\0' || item[length] == ':'))) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 void workspace_output_raise_priority(struct sway_workspace *ws,
 		struct sway_output *old_output, struct sway_output *output) {
-	int old_index = workspace_output_get_priority(ws, old_output);
+	int old_index = workspace_output_get_first_priority(ws, old_output);
 	if (old_index < 0) {
 		return;
 	}
@@ -1083,17 +1109,24 @@ void workspace_output_add_priority(struct sway_workspace *workspace,
 	}
 }
 
-struct sway_output *workspace_output_get_highest_available(
-		struct sway_workspace *ws) {
-	for (int i = 0; i < ws->output_priority->length; i++) {
-		const char *name = ws->output_priority->items[i];
-		struct sway_output *output = output_by_name_or_id(name);
-		if (output) {
-			return output;
-		}
+void workspace_virtual_output_raise_priority(struct sway_workspace *ws) {
+	struct sway_virtual_output *vo = ws->virtual_output;
+	if (!vo || !vo->parent) {
+		return;
 	}
+	int index = list_seq_find(ws->output_priority, find_output, vo->name);
+	char *name = index < 0 ? strdup(vo->name) : ws->output_priority->items[index];
+	if (index >= 0) {
+		list_del(ws->output_priority, index);
+	}
+	index = workspace_output_get_first_priority(ws, vo->output);
+	list_insert(ws->output_priority,
+			index < 0 ? ws->output_priority->length : index, name);
+}
 
-	return NULL;
+struct sway_output *workspace_output_get_highest_available(
+		struct sway_workspace *ws, struct sway_virtual_output **vo) {
+	return first_available_output(ws->output_priority, vo);
 }
 
 static bool find_urgent_iterator(struct sway_container *con, void *data) {
@@ -1376,27 +1409,6 @@ bool workspace_is_split_output(struct sway_workspace *workspace) {
 		box->width != output->width || box->height != output->height;
 }
 
-void workspace_move_to_virtual_output(struct sway_workspace *workspace,
-		struct sway_virtual_output *virtual_output) {
-	if (!workspace || !virtual_output ||
-			workspace->virtual_output == virtual_output) {
-		return;
-	}
-	struct sway_virtual_output *old_vo = workspace->virtual_output;
-	virtual_output_set_workspace(workspace, virtual_output);
-
-	// A virtual output always keeps at least one workspace
-	if (old_vo && old_vo->workspaces->length == 0) {
-		virtual_output_create_workspace(old_vo);
-	}
-	if (workspace->output) {
-		output_sort_workspaces(workspace->output);
-		node_set_dirty(&workspace->output->node);
-	}
-	node_set_dirty(&workspace->node);
-	ipc_event_workspace(NULL, workspace, "move");
-}
-
 static void workspace_swap_update_order(struct sway_workspace *first,
 		struct sway_workspace *second) {
 	virtual_output_sort_workspaces(first->virtual_output);
@@ -1456,19 +1468,20 @@ void workspace_swap(struct sway_workspace *first, struct sway_workspace *second,
 	ipc_event_workspace(NULL, second, "move");
 }
 
-void workspace_move_to_output(struct sway_workspace *workspace,
-		struct sway_output *output) {
-	if (workspace->output == output) {
-		return;
-	}
+// Moves a workspace to a virtual output of another physical output
+static void move_to_output(struct sway_workspace *workspace,
+		struct sway_virtual_output *virtual_output) {
+	struct sway_output *output = virtual_output->output;
 	struct sway_output *old_output = workspace->output;
-	workspace_detach(workspace);
+	struct sway_virtual_output *old_vo = workspace->virtual_output;
 	struct sway_workspace *new_output_old_ws =
-		output_get_active_workspace(output);
+		virtual_output_get_active_workspace(virtual_output);
 	if (!sway_assert(new_output_old_ws, "Expected output to have a workspace")) {
 		return;
 	}
 
+	workspace_detach(workspace);
+	virtual_output_attach_workspace(virtual_output, workspace);
 	output_add_workspace(output, workspace);
 
 	// If moving the last workspace from the old output, create a new workspace
@@ -1480,6 +1493,10 @@ void workspace_move_to_output(struct sway_workspace *workspace,
 		free(ws_name);
 		seat_set_raw_focus(seat, &ws->node);
 	}
+	// A virtual output always keeps at least one workspace
+	if (old_vo && old_vo->workspaces->length == 0) {
+		virtual_output_create_workspace(old_vo);
+	}
 
 	workspace_consider_destroy(new_output_old_ws);
 
@@ -1488,6 +1505,40 @@ void workspace_move_to_output(struct sway_workspace *workspace,
 	seat_set_focus(seat, focus);
 	workspace_output_raise_priority(workspace, old_output, output);
 	ipc_event_workspace(NULL, workspace, "move");
+}
+
+void workspace_move_to_virtual_output(struct sway_workspace *workspace,
+		struct sway_virtual_output *virtual_output) {
+	if (!workspace || !virtual_output ||
+			workspace->virtual_output == virtual_output) {
+		return;
+	}
+	if (workspace->output != virtual_output->output) {
+		move_to_output(workspace, virtual_output);
+		return;
+	}
+	struct sway_virtual_output *old_vo = workspace->virtual_output;
+	virtual_output_set_workspace(workspace, virtual_output);
+
+	// A virtual output always keeps at least one workspace
+	if (old_vo && old_vo->workspaces->length == 0) {
+		virtual_output_create_workspace(old_vo);
+	}
+	if (workspace->output) {
+		output_sort_workspaces(workspace->output);
+		node_set_dirty(&workspace->output->node);
+	}
+	node_set_dirty(&workspace->node);
+	ipc_event_workspace(NULL, workspace, "move");
+}
+
+void workspace_move_to_output(struct sway_workspace *workspace,
+		struct sway_output *output) {
+	if (workspace->output != output) {
+		// A workspace moved to an output goes to its active virtual output
+		workspace_move_to_virtual_output(workspace,
+				output_virtual_outputs_get_active(output));
+	}
 }
 
 bool workspace_is_fullscreen(struct sway_workspace *workspace) {
