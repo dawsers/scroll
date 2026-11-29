@@ -66,11 +66,13 @@ static void pretty_print_cmd(json_object *r) {
 
 static void pretty_print_workspace(json_object *w) {
 	json_object *name, *rect, *visible, *output, *urgent, *layout,
-				*representation, *focused;
+				*representation, *focused, *vo, *vo_visible;
 	json_object_object_get_ex(w, "name", &name);
 	json_object_object_get_ex(w, "rect", &rect);
 	json_object_object_get_ex(w, "visible", &visible);
 	json_object_object_get_ex(w, "output", &output);
+	json_object_object_get_ex(w, "virtual_output", &vo);
+	json_object_object_get_ex(w, "virtual_output_visible", &vo_visible);
 	json_object_object_get_ex(w, "urgent", &urgent);
 	json_object_object_get_ex(w, "layout", &layout);
 	json_object_object_get_ex(w, "representation", &representation);
@@ -78,6 +80,7 @@ static void pretty_print_workspace(json_object *w) {
 	printf(
 		"Workspace %s%s%s%s\n"
 		"  Output: %s\n"
+		"  Virtual output: %s%s\n"
 		"  Layout: %s\n"
 		"  Representation: %s\n\n",
 		json_object_get_string(name),
@@ -85,6 +88,8 @@ static void pretty_print_workspace(json_object *w) {
 		!json_object_get_boolean(visible) ? " (off-screen)" : "",
 		json_object_get_boolean(urgent) ? " (urgent)" : "",
 		json_object_get_string(output),
+		json_object_get_string(vo),
+		!json_object_get_boolean(vo_visible) ? " (hidden)" : "",
 		json_object_get_string(layout),
 		json_object_get_string(representation)
 	);
@@ -181,6 +186,46 @@ static void pretty_print_seat(json_object *i) {
 	printf("\n");
 }
 
+static void pretty_print_rect(const char *label, json_object *rect) {
+	printf("      %s: %dx%d at %d,%d\n", label,
+		json_object_get_int(json_object_object_get(rect, "width")),
+		json_object_get_int(json_object_object_get(rect, "height")),
+		json_object_get_int(json_object_object_get(rect, "x")),
+		json_object_get_int(json_object_object_get(rect, "y")));
+}
+
+static void pretty_print_virtual_outputs(json_object *o) {
+	json_object *vos = json_object_object_get(o, "virtual_outputs");
+	if (!json_object_is_type(vos, json_type_array)) {
+		return;
+	}
+	printf(
+		"  Maximize virtual output: %s\n"
+		"  Virtual outputs:\n",
+		json_object_get_boolean(json_object_object_get(o, "maximize_virtual_output")) ? "yes" : "no");
+	for (size_t i = 0; i < json_object_array_length(vos); ++i) {
+		json_object *vo = json_object_array_get_idx(vos, i);
+		json_object *rect = json_object_object_get(vo, "rect");
+		json_object *split_rect = json_object_object_get(vo, "split_rect");
+		json_object *workspaces = json_object_object_get(vo, "workspaces");
+		printf("    %s%s%s\n",
+			json_object_get_string(json_object_object_get(vo, "name")),
+			json_object_get_boolean(json_object_object_get(vo, "active")) ? " (active)" : "",
+			json_object_get_boolean(json_object_object_get(vo, "visible")) ? "" : " (hidden)");
+		pretty_print_rect("Geometry", rect);
+		// These only differ while the virtual output is maximized
+		if (!json_object_equal(rect, split_rect)) {
+			pretty_print_rect("Split geometry", split_rect);
+		}
+		printf("      Workspaces:");
+		for (size_t j = 0; j < json_object_array_length(workspaces); ++j) {
+			printf("%s %s", j > 0 ? "," : "",
+				json_object_get_string(json_object_array_get_idx(workspaces, j)));
+		}
+		printf("\n");
+	}
+}
+
 static void pretty_print_output(json_object *o) {
 	json_object *name, *rect, *focused, *active, *power, *ws, *current_mode, *non_desktop;
 	json_object_object_get_ex(o, "name", &name);
@@ -272,6 +317,8 @@ static void pretty_print_output(json_object *o) {
 			hdr_str = json_object_get_boolean(hdr) ? "on" : "off";
 		}
 		printf("  HDR: %s\n", hdr_str);
+
+		pretty_print_virtual_outputs(o);
 	} else {
 		printf(
 			"Output %s '%s %s %s' (disabled)\n",
@@ -334,6 +381,23 @@ static void pretty_print_tree(json_object *obj, int indent) {
 	const char *shell = json_object_get_string(json_object_object_get(obj, "shell"));
 
 	printf("#%d: %s \"%s\"", id, type, name);
+
+	json_object *vos = json_object_object_get(obj, "virtual_outputs");
+	if (json_object_is_type(vos, json_type_array)) {
+		printf(" (virtual outputs:");
+		for (size_t i = 0; i < json_object_array_length(vos); ++i) {
+			json_object *vo = json_object_array_get_idx(vos, i);
+			printf("%s \"%s\"%s%s", i > 0 ? "," : "",
+				json_object_get_string(json_object_object_get(vo, "name")),
+				json_object_get_boolean(json_object_object_get(vo, "active")) ? " [active]" : "",
+				json_object_get_boolean(json_object_object_get(vo, "visible")) ? "" : " [hidden]");
+		}
+		printf(")");
+	}
+	const char *vo_name = json_object_get_string(json_object_object_get(obj, "virtual_output"));
+	if (vo_name != NULL) {
+		printf(" (virtual output: \"%s\")", vo_name);
+	}
 
 	if (shell != NULL) {
 		int pid = json_object_get_int(json_object_object_get(obj, "pid"));
