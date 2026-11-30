@@ -467,6 +467,7 @@ void space_load(struct sway_workspace *workspace, const char *name, enum sway_sp
 		return;
 	}
 	layout_space_restore(space, workspace, restore);
+	seat_consider_warp_to_focus(input_manager_current_seat());
 }
 
 void space_delete(const char *name) {

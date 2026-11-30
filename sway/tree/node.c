@@ -292,6 +292,10 @@ struct wlr_scene_tree *alloc_scene_tree(struct wlr_scene_tree *parent,
 
 void node_set_focus_warp(struct sway_node *node, enum sway_node_focus_warp warp) {
 	node->focus_warp = warp;
+	if (warp != FOCUS_WARP_NONE) {
+		// Cursor warps at the end of a transaction, so make sure there is one
+		node_set_dirty(node);
+	}
 }
 
 enum sway_node_focus_warp node_get_focus_warp(struct sway_node *node) {

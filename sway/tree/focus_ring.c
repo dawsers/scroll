@@ -25,6 +25,7 @@ static void focus_container(struct sway_seat *seat,
 		root_scratchpad_show(container);
 	}
 	seat_set_focus_container(seat, container);
+	seat_consider_warp_to_focus(seat);
 }
 
 static int first_index(struct sway_focus_ring *focus_ring) {

@@ -8,14 +8,15 @@ struct cmd_results *cmd_mouse_warping(int argc, char **argv) {
 		return error;
 	} else if (strcasecmp(argv[0], "container") == 0) {
 		config->mouse_warping = WARP_CONTAINER;
+	} else if (strcasecmp(argv[0], "container_always") == 0) {
+		config->mouse_warping = WARP_CONTAINER_ALWAYS;
 	} else if (strcasecmp(argv[0], "output") == 0) {
 		config->mouse_warping = WARP_OUTPUT;
 	} else if (strcasecmp(argv[0], "none") == 0) {
 		config->mouse_warping = WARP_NO;
 	} else {
 		return cmd_results_new(CMD_FAILURE,
-				"Expected 'mouse_warping output|container|none'");
+				"Expected 'mouse_warping output|container|container_always|none'");
 	}
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
-

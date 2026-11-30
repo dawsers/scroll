@@ -62,6 +62,7 @@ static struct cmd_results *scratchpad_jump() {
 	// If only one window in the scratchpad, show it
 	if (root->scratchpad->length == 1) {
 		root_scratchpad_show(root->scratchpad->items[0]);
+		seat_consider_warp_to_focus(seat);
 	} else {
 		layout_jump_scratchpad();
 	}
@@ -218,6 +219,7 @@ struct cmd_results *cmd_scratchpad(int argc, char **argv) {
 	} else {
 		scratchpad_toggle_auto();
 	}
+	seat_consider_warp_to_focus(input_manager_current_seat());
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }

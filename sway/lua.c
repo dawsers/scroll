@@ -896,6 +896,7 @@ static int scroll_container_set_focus(lua_State *L) {
 	}
 	struct sway_seat *seat = input_manager_current_seat();
 	seat_set_focus_container(seat, container);
+	seat_consider_warp_to_focus(seat);
 	return 0;
 }
 
@@ -1354,6 +1355,7 @@ static int scroll_workspace_set_focus(lua_State *L) {
 	if (focus != NULL) {
 		seat_set_focus(seat, focus);
 	}
+	seat_consider_warp_to_focus(seat);
 	return 0;
 }
 
@@ -1701,6 +1703,7 @@ static int scroll_scratchpad_show(lua_State *L) {
 		return 0;
 	}
 	root_scratchpad_show(container);
+	seat_consider_warp_to_focus(input_manager_current_seat());
 	return 0;
 }
 
@@ -1714,6 +1717,7 @@ static int scroll_scratchpad_hide(lua_State *L) {
 		return 0;
 	}
 	root_scratchpad_hide(container);
+	seat_consider_warp_to_focus(input_manager_current_seat());
 	return 0;
 }
 

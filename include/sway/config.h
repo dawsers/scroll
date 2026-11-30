@@ -507,6 +507,7 @@ enum mouse_warping_mode {
 	WARP_NO,
 	WARP_OUTPUT,
 	WARP_CONTAINER,
+	WARP_CONTAINER_ALWAYS,
 };
 
 enum alignment {

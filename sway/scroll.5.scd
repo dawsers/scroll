@@ -1783,10 +1783,13 @@ The default colors are:
 	*bindswitch*, and *set*. If _--pango_markup_ is given, then _mode_ will be
 	interpreted as pango markup.
 
-*mouse_warping* output|container|none
+*mouse_warping* output|container|container_always|none
 	If _output_ is specified, the mouse will be moved to new outputs as you
 	move focus between them. If _container_ is specified, the mouse will be
-	moved to the middle of the container on switch. Default is _output_.
+	moved to the middle of the newly focused container, unless it is already
+	inside it. If _container_always_ is specified, the mouse will be moved to
+	the middle of the newly focused container even if it is already inside
+	it. _none_ disables mouse warping. Default is _output_.
 
 *no_focus* <criteria>
 	Prevents windows matching <criteria> from being focused automatically when

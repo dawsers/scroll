@@ -343,7 +343,8 @@ static struct cmd_results *focus_mode(struct sway_workspace *ws,
 		// overlaps the position on the tiling layer that would be warped to,
 		// `seat_consider_warp_to_focus` would decide not to warp, but we need
 		// to anyway.
-		if (config->mouse_warping == WARP_CONTAINER) {
+		if (config->mouse_warping == WARP_CONTAINER ||
+				config->mouse_warping == WARP_CONTAINER_ALWAYS) {
 			node_set_focus_warp(&new_focus->node, FOCUS_WARP_FORCE);
 		} else {
 			seat_consider_warp_to_focus(seat);

@@ -1270,6 +1270,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 	// Unfocus the previous focus
 	if (last_focus) {
 		seat_send_unfocus(last_focus, seat);
+		node_set_focus_warp(last_focus, FOCUS_WARP_NONE);
 		node_set_dirty(last_focus);
 		struct sway_node *parent = node_get_parent(last_focus);
 		if (parent) {
@@ -1684,7 +1685,13 @@ void seat_consider_warp_to_focus(struct sway_seat *seat) {
 	}
 
 	if (focus->type == N_CONTAINER) {
-		node_set_focus_warp(focus, FOCUS_WARP_DEFAULT);
+		// Force only if the container is not focused yet
+		if (config->mouse_warping == WARP_CONTAINER_ALWAYS &&
+				!focus->sway_container->current.focused) {
+			node_set_focus_warp(focus, FOCUS_WARP_FORCE);
+		} else {
+			node_set_focus_warp(focus, FOCUS_WARP_DEFAULT);
+		}
 	} else {
 		cursor_warp_to_workspace(seat->cursor, focus->sway_workspace);
 	}

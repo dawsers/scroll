@@ -1234,6 +1234,7 @@ void cursor_warp_to_container(struct sway_cursor *cursor,
 
 	wlr_cursor_warp(cursor->cursor, NULL, x, y);
 	cursor_unhide(cursor);
+	cursor_rebase(cursor);
 }
 
 /**

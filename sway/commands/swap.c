@@ -110,6 +110,7 @@ struct cmd_results *cmd_swap(int argc, char **argv) {
 			arrange_node(other_parent);
 		}
 	}
+	seat_consider_warp_to_focus(config->handler_context.seat);
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
