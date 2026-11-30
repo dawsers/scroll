@@ -42,6 +42,7 @@ static void handle_vk_object_destroy(struct wlr_object *wlr_object) {
 	// referencing it.
 	if (object->last_used_cb != NULL) {
 		assert(object->destroy_link.next == NULL); // not already inserted
+		object->wlr_object.owner = NULL;
 		wl_list_insert(&object->last_used_cb->destroy_objects,
 			&object->destroy_link);
 		return;
