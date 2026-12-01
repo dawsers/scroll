@@ -8,7 +8,7 @@ only supports one layout, a scrolling layout similar to
 [PaperWM](https://github.com/paperwm/PaperWM), [niri](https://github.com/YaLTeR/niri)
 or [hyprscroller](https://github.com/dawsers/hyprscroller).
 
-[video.mp4](https://github.com/user-attachments/assets/ef244c68-8376-4ba0-a793-198a5a697922)
+[video.mp4](https://github.com/user-attachments/assets/7b6a4876-7328-4235-a0dc-d97acb65ec49)
 
 *scroll* works very similarly to *hyprscroller*, and it is also mostly
 compatible with *sway* configurations aside from the window layout. It
@@ -2316,6 +2316,16 @@ features, among them:
   scale, and continue working.
 
 * Lua scripting: scroll provides a lua API to script the window manager.
+
+* An [infinite canvas](#infinite-canvas) where you can pan the workspace to place
+  floating windows wherever you want.
+
+* `fitfraction` and `fitsplit` modes where tiled windows are constrained to the
+  viewport, working in a similar way to classic tiled window managers.
+
+
+https://github.com/user-attachments/assets/335d4f53-e2e2-4b39-adc2-1de2aefbae6e
+
 
 * Several full screen modes: `workspace`, `global`, `application` and `layout`.
 
