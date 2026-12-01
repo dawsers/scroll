@@ -477,11 +477,13 @@ static float container_state_alpha(const struct sway_container_state *state) {
 	return state->filtered ? 0.0f : state->alpha;
 }
 
+#if WLR_HAS_XWAYLAND
 static bool container_animating(struct sway_container *con) {
 	return con->animation.x.animating || con->animation.y.animating ||
 		con->animation.w.animating || con->animation.h.animating ||
 		con->animation.a.animating;
 }
+#endif
 
 static void animate_children(struct sway_workspace *workspace,
 		enum sway_container_layout layout, list_t *children,
