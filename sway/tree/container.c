@@ -42,10 +42,6 @@ static struct wlr_scene_decoration *alloc_decoration_node(struct wlr_scene_tree 
 		sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_decoration");
 		*failed = true;
 	}
-	if (!failed && !scene_descriptor_assign(&decoration->node,
-			SWAY_SCENE_DESC_NON_INTERACTIVE, (void *)1)) {
-		*failed = true;
-	}
 	return decoration;
 }
 
