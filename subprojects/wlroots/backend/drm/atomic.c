@@ -349,18 +349,23 @@ bool drm_atomic_connector_prepare(struct wlr_drm_connector_state *state, bool mo
 			lut = tr->lut_3x1d;
 		}
 
-		// Fallback to legacy gamma interface when gamma properties are not
-		// available (can happen on older Intel GPUs that support gamma but not
-		// degamma).
-		if (crtc->props.gamma_lut == 0) {
-			if (!drm_legacy_crtc_set_gamma(drm, crtc, dim, lut)) {
-				return false;
-			}
-		} else {
+		if (crtc->props.gamma_lut != 0) {
 			if (!create_gamma_lut_blob(drm, dim, lut, &gamma_lut)) {
 				return false;
 			}
+		} else if (crtc->legacy_gamma_size != 0) {
+			// Fallback to legacy gamma interface when gamma properties are not
+			// available (can happen on older Intel GPUs that support gamma but not
+			// degamma).
+			if (!drm_legacy_crtc_set_gamma(drm, crtc, dim, lut)) {
+				return false;
+			}
+		} else if (lut != NULL) {
+			wlr_drm_conn_log(conn, WLR_DEBUG,
+				"Color transform not supported: CRTC has no gamma LUT");
+			return false;
 		}
+		// Resetting the gamma LUT of a CRTC without one is a no-op
 	}
 
 	uint32_t fb_damage_clips = 0;
