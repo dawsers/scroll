@@ -999,6 +999,29 @@ its current column. You can still use `beginning/end` to move it to the edges
 of the row if it is alone in a column, or the edges of the column if it has
 siblings in that column.
 
+#### Dragging with Your Pointing Device
+
+You can also drag tiled windows with your pointing device (mouse, trackpad, ..).
+Hold the `floating_modifier` and the left button, or grab their title bar.
+A drag always begins with the window under the pointer. While you are dragging,
+if you want to move its parent container instead:
+
+* Scroll the mouse wheel up to select the column, and down to go back to the
+  window.
+* Click the other mouse button (the right one, unless you use
+  `floating_modifier ... inverse`) to select the column, and again to go back
+  to the window.
+* Use the `tiling_drag_level parent|child|cycle|<level>` command from a key
+  binding. This works for touchpads and other devices with no wheel.
+
+``` config
+bindsym $mod+Ctrl+bracketleft tiling_drag_level parent
+bindsym $mod+Ctrl+bracketright tiling_drag_level child
+```
+
+The current selection is highlighted with the `client.selected` color, and the
+drop indicator shows the destination.
+
 
 ### Resizing
 
@@ -2369,7 +2392,7 @@ each one of them:
 `move beginning|end nomode`, `pin`, `resize` for floating windows,
 `scale_content`, `scale_workspace`, `scratchpad_minimize_view`,
 `scratchpad jump`, `selection`, `set_mode`, `set_size`, `space`,
-`toggle_size`, `trail`, `trailmark`
+`tiling_drag_level`, `toggle_size`, `trail`, `trailmark`
 
 ### Config or Runtime Commands
 

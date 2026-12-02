@@ -1373,11 +1373,7 @@ static void drag_parent_container_to_workspace(struct sway_container *container,
 // container, it is first extracted from its parent container (if it has other
 // siblings), and relocated to its own container.
 void layout_drag_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace) {
-	struct sway_workspace *old_workspace = container->pending.workspace;
-	enum sway_container_layout layout = layout_get_type(old_workspace);
-	enum sway_container_layout mode = layout_modifiers_get_mode(old_workspace);
-	if (mode == layout) {
-		container = container->pending.parent;
+	if (!container->view) {
 		drag_parent_container_to_workspace(container, workspace);
 	} else {
 		// Extract the view from the parent container if needed
@@ -1614,11 +1610,8 @@ static void	swap_views(struct sway_container *container, struct sway_container *
 void layout_drag_container_to_container(struct sway_container *container, struct sway_container *target,
 		struct sway_workspace *workspace, enum wlr_edges edge) {
 	struct sway_workspace *old_workspace = container->pending.workspace;
-	bool move_parent = layout_get_type(old_workspace) == layout_modifiers_get_mode(old_workspace);
 	enum sway_container_layout layout = layout_get_type(workspace);
-	if (move_parent) {
-		// Get parent (top level container)
-		container = container->pending.parent;
+	if (!container->view) {
 		if (target->view) {
 			target = target->pending.parent;
 		}
@@ -1673,7 +1666,7 @@ void layout_drag_container_to_container(struct sway_container *container, struct
 			}
 		}
 	} else {
-		if (container == target) {
+		if (container == target || !target->view) {
 			return;
 		}
 		// Check if parent can be a top level container...???

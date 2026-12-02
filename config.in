@@ -159,6 +159,14 @@ animations {
     # mouse button for dragging.
     floating_modifier $mod normal
 
+    # Dragging a tiled window moves that window. While dragging, scroll the
+    # mouse wheel up or click the other mouse button to select its parent
+    # container instead.
+    # You can also select with the keyboard, binding the `tiling_drag_level`
+    # command to a key combination of your choice:
+    # bindsym $mod+Ctrl+bracketleft tiling_drag_level parent
+    # bindsym $mod+Ctrl+bracketright tiling_drag_level child
+
     # Reload the configuration file
     bindsym $mod+Shift+c reload
 

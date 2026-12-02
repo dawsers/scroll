@@ -1120,6 +1120,23 @@ set|plus|minus|toggle <amount>
 	becomes fullscreen on the same workspace as the first container. In either
 	of those cases, the second container will gain focus.
 
+*tiling_drag_level* parent|child|cycle|<level>
+	Choose which container moves while dragging a tiling window with a pointing
+	device (see *tiling_drag*). Every drag begins with the window under the
+	pointer, which is level _0_. _parent_ selects the parent container, and
+	_child_	goes back to the active child. _cycle_ cycles the list. A number
+	directly selects that _level_.
+
+	The command only works while dragging, and it is useful in cases where your
+	pointing device doesn't have a scroll wheel or two buttons. A binding used
+	while dragging with the _floating_modifier_ needs to include its modifier.
+	For example:
+
+```
+	bindsym $mod+Ctrl+bracketleft tiling_drag_level parent
+	bindsym $mod+Ctrl+bracketright tiling_drag_level child
+```
+
 *title_format* <format>
 	Sets the format of window titles. The following placeholders may be used:
 
@@ -1653,7 +1670,9 @@ The default colors are:
 	When the _modifier_ key is held down, you may hold left click to move
 	windows, and right click to resize them. Setting _modifier_ to _none_
 	disables this feature. If _inverse_ is specified, left click is used for
-	resizing and right click for moving.
+	resizing and right click for moving. While dragging a tiling window, pressing
+	the other button cycles through the ancestors of the container to select
+	the source for the movement, see *tiling_drag*.
 
 *focus_follows_mouse* yes|no|always|full
 	If set to _yes_ (default value), moving your mouse over a window will focus
@@ -1839,6 +1858,13 @@ The default colors are:
 	as floating, containers. Using the left mouse button on title bars without
 	the _floating_mod_ will also allow the container to be dragged. _toggle_
 	should not be used in the config file.
+
+	Dragging always begins with the window under the pointer. While dragging,
+	you can choose to move any of its ancestors instead. Scroll the mouse wheel
+	up to select the parent container and down to go back to the current one,
+	or click the other mouse button to cycle the list of ancestors. You can also
+	use the command	*tiling_drag_level* if you prefer to use a key binding.
+	The moving container is highlighted with the _client.selected_ color.
 
 *tiling_drag_threshold* <threshold>
 	Sets the threshold that must be exceeded for a container to be dragged by

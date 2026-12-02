@@ -306,6 +306,16 @@ void seatop_begin_move_tiling_threshold(struct sway_seat *seat,
 void seatop_begin_move_tiling(struct sway_seat *seat,
 		struct sway_container *con);
 
+enum sway_tiling_drag_level {
+	TILING_DRAG_LEVEL_PARENT,
+	TILING_DRAG_LEVEL_CHILD,
+	TILING_DRAG_LEVEL_CYCLE,
+	TILING_DRAG_LEVEL_SET,
+};
+
+void seatop_move_tiling_level(struct sway_seat *seat,
+		enum sway_tiling_drag_level op, int level);
+
 void seatop_begin_scroll_tiling(struct sway_seat *seat,
 		struct sway_container *con);
 
