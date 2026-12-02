@@ -382,6 +382,7 @@ static struct wlr_texture *gles2_texture_from_pixels(
 
 	struct wlr_egl_context prev_ctx;
 	if (!wlr_egl_make_current(renderer->egl, &prev_ctx)) {
+		wl_list_remove(&texture->link);
 		free(texture);
 		return NULL;
 	}
