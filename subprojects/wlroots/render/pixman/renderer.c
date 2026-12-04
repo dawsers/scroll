@@ -88,7 +88,7 @@ bool begin_pixman_data_ptr_access(struct wlr_buffer *wlr_buffer, pixman_image_t 
 	// If the data pointer has changed, re-create the Pixman image. This can
 	// happen if it's a client buffer and the wl_shm_pool has been resized.
 	if (data != pixman_image_get_data(image)) {
-		pixman_format_code_t format = get_pixman_format_from_drm(drm_format);
+		uint32_t format = get_pixman_format_from_drm(drm_format);
 		assert(format != 0);
 
 		pixman_image_t *new_image = pixman_image_create_bits_no_clear(format,
@@ -147,7 +147,7 @@ static bool texture_read_pixels(struct wlr_texture *wlr_texture,
 	struct wlr_box src;
 	wlr_texture_read_pixels_options_get_src_box(options, wlr_texture, &src);
 
-	pixman_format_code_t fmt = get_pixman_format_from_drm(options->format);
+	uint32_t fmt = get_pixman_format_from_drm(options->format);
 	if (fmt == 0) {
 		wlr_log(WLR_ERROR, "Cannot read pixels: unsupported pixel format");
 		return false;
@@ -220,7 +220,7 @@ static struct wlr_pixman_buffer *create_buffer(
 	}
 	wlr_buffer_end_data_ptr_access(wlr_buffer);
 
-	pixman_format_code_t format = get_pixman_format_from_drm(drm_format);
+	uint32_t format = get_pixman_format_from_drm(drm_format);
 	if (format == 0) {
 		wlr_log(WLR_ERROR, "Unsupported pixman drm format 0x%"PRIX32,
 				drm_format);

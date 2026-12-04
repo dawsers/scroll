@@ -103,7 +103,7 @@ static const struct wlr_pixman_pixel_format formats[] = {
 #endif
 };
 
-pixman_format_code_t get_pixman_format_from_drm(uint32_t fmt) {
+uint32_t get_pixman_format_from_drm(uint32_t fmt) {
 	for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); ++i) {
 		if (formats[i].drm_format == fmt) {
 			return formats[i].pixman_format;
