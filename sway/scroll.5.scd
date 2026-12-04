@@ -1679,7 +1679,8 @@ The default colors are:
 	that window. If	set to _always_, the window under the cursor will always be
 	focused, even after switching between workspaces. If set to _full_,focusing
 	will only happen if the tiling window under the cursor is fully in the
-	viewport.
+	viewport. A window will not steal focus while moving or changing size unless
+	you explicitly click on it.
 
 *focus_on_window_activation* smart|urgent|focus|none
 	This option determines what to do when a client requests window activation.

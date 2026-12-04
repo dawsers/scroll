@@ -617,6 +617,10 @@ static void check_focus_follows_mouse(struct sway_seat *seat,
 	// tabs, hence the view_is_visible check.
 	if (node_is_view(hovered_node) &&
 			view_is_visible(hovered_node->sway_container->view)) {
+		// Don't let Windows moving because of an animation steal focus
+		if (layout_container_moving(hovered_node->sway_container)) {
+			return;
+		}
 		// e->previous_node is the node which the cursor was over previously.
 		// If focus_follows_mouse is yes and the cursor got over the view due
 		// to, say, a workspace switch, we don't want to set the focus.

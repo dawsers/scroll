@@ -545,4 +545,7 @@ void layout_container_global_box(struct sway_container *container, bool animated
 void layout_container_global_wlr_box(struct sway_container *container,
 		bool animated, struct wlr_box *box);
 
+// Returns true if the container is moving or changing size on screen
+bool layout_container_moving(struct sway_container *container);
+
 #endif // _SWAY_LAYOUT_H

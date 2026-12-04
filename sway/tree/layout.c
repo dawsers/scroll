@@ -5093,6 +5093,31 @@ void layout_container_global_wlr_box(struct sway_container *container,
 	box->height = round(global.y + global.height) - box->y;
 }
 
+bool layout_container_moving(struct sway_container *container) {
+	struct sway_workspace *workspace = container->pending.workspace;
+	if (workspace) {
+		if (workspace_is_panning(workspace) &&
+				!container_is_sticky_or_child(container)) {
+			return true;
+		}
+		if (workspace->animation.s.animating && container_transformed(container)) {
+			return true;
+		}
+		if ((workspace->animation.pan_x.animating ||
+				workspace->animation.pan_y.animating) &&
+				layout_container_pans(container)) {
+			return true;
+		}
+	}
+	for (; container; container = container->pending.parent) {
+		if (container->animation.x.animating || container->animation.y.animating ||
+				container->animation.w.animating || container->animation.h.animating) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Infinite canvas
 //
 // See layout.h. The viewport of a workspace is its camera over the canvas:
