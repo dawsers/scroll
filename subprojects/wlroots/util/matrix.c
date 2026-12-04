@@ -98,11 +98,10 @@ void wlr_matrix_transform(float mat[static 9],
 	wlr_matrix_multiply(mat, mat, transforms[transform]);
 }
 
-void matrix_projection(float mat[static 9], int width, int height,
-		enum wl_output_transform transform) {
+void matrix_projection(float mat[static 9], int width, int height) {
 	memset(mat, 0, sizeof(*mat) * 9);
 
-	const float *t = transforms[transform];
+	const float *t = transforms[WL_OUTPUT_TRANSFORM_FLIPPED_180];
 	float x = 2.0f / width;
 	float y = 2.0f / height;
 
