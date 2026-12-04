@@ -106,8 +106,8 @@ void matrix_projection(float mat[static 9], int width, int height) {
 	mat[4] = 2.0f / height;
 
 	// Translation
-	mat[2] = -copysign(1.0f, mat[0] + mat[1]);
-	mat[5] = -copysign(1.0f, mat[3] + mat[4]);
+	mat[2] = -1.0f;
+	mat[5] = -1.0f;
 
 	// Identity
 	mat[8] = 1.0f;
