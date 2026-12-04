@@ -9,8 +9,11 @@
 
 struct wlr_pixman_pixel_format {
 	uint32_t drm_format;
-	pixman_format_code_t pixman_format;
+	uint32_t pixman_format; // pixman_format_code_t if supported, zero otherwise
 };
+
+extern const struct wlr_pixman_pixel_format pixman_pixel_formats[];
+extern const size_t pixman_pixel_formats_len;
 
 struct wlr_pixman_buffer;
 

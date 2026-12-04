@@ -390,13 +390,14 @@ struct wlr_renderer *wlr_pixman_renderer_create(void) {
 	wl_list_init(&renderer->textures);
 	wl_list_init(&renderer->objects);
 
-	size_t len = 0;
-	const uint32_t *formats = get_pixman_drm_formats(&len);
-
-	for (size_t i = 0; i < len; ++i) {
-		wlr_drm_format_set_add(&renderer->drm_formats, formats[i],
+	for (size_t i = 0; i < pixman_pixel_formats_len; ++i) {
+		struct wlr_pixman_pixel_format entry = pixman_pixel_formats[i];
+		if (entry.pixman_format == 0) {
+			continue;
+		}
+		wlr_drm_format_set_add(&renderer->drm_formats, entry.drm_format,
 			DRM_FORMAT_MOD_INVALID);
-		wlr_drm_format_set_add(&renderer->drm_formats, formats[i],
+		wlr_drm_format_set_add(&renderer->drm_formats, entry.drm_format,
 			DRM_FORMAT_MOD_LINEAR);
 	}
 
