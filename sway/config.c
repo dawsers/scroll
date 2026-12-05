@@ -93,6 +93,8 @@ static void free_mode(struct sway_mode *mode) {
 		}
 		list_free(mode->gesture_bindings);
 	}
+	list_free_items_and_destroy(mode->imports);
+	list_free(mode->sources);
 	free(mode);
 }
 
@@ -338,16 +340,7 @@ static void config_defaults(struct sway_config *config) {
 
 	if (!(config->cmd_queue = create_list())) goto cleanup;
 
-	if (!(config->current_mode = malloc(sizeof(struct sway_mode))))
-		goto cleanup;
-	if (!(config->current_mode->name = malloc(sizeof("default")))) goto cleanup;
-	strcpy(config->current_mode->name, "default");
-	if (!(config->current_mode->keysym_bindings = create_list())) goto cleanup;
-	if (!(config->current_mode->keycode_bindings = create_list())) goto cleanup;
-	if (!(config->current_mode->mouse_bindings = create_list())) goto cleanup;
-	if (!(config->current_mode->switch_bindings = create_list())) goto cleanup;
-	if (!(config->current_mode->gesture_bindings = create_list())) goto cleanup;
-	list_add(config->modes, config->current_mode);
+	if (!(config->current_mode = mode_create("default", false))) goto cleanup;
 
 	config->floating_mod = 0;
 	config->floating_mod_inverse = false;
@@ -605,6 +598,26 @@ static bool load_config(const char *path, struct sway_config *config,
 	return config->active || !config->validating || config_load_success;
 }
 
+// A mode can import others defined later on, so check at the end
+static void check_imports(void) {
+	for (int i = 0; i < config->modes->length; ++i) {
+		struct sway_mode *mode = config->modes->items[i];
+		for (int j = 0; j < mode->imports->length; ++j) {
+			const char *name = mode->imports->items[j];
+			if (mode_find(name)) {
+				continue;
+			}
+			sway_log(SWAY_ERROR, "Mode `%s' imports unknown mode `%s'",
+					mode->name, name);
+			if (!config->validating) {
+				swaynag_log(config->swaynag_command,
+						&config->swaynag_config_errors,
+						"Mode `%s' imports unknown mode `%s'", mode->name, name);
+			}
+		}
+	}
+}
+
 bool load_main_config(const char *file, bool is_active, bool validating) {
 	char *path;
 	if (file != NULL) {
@@ -673,6 +686,7 @@ bool load_main_config(const char *file, bool is_active, bool validating) {
 	config->reading = true;
 
 	bool success = load_config(path, config, &config->swaynag_config_errors);
+	check_imports();
 
 	if (validating) {
 		free_config(config);

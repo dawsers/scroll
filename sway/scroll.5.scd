@@ -1759,6 +1759,34 @@ The default colors are:
 	on the left-most container, the left border will be hidden, on the right-most
 	container, the right border, and so on.	Default is _none_.
 
+*import* <mode>
+	Make the bindings of binding mode _mode_ active in the current mode, with
+	lower precedence than its own. It can be used as a mode subcommand, or at
+	the top level of the config, in which case it imports to the _default_ mode.
+	When run as a command, imports to the active mode. A mode can import any
+	number of modes, with one *import* for each.
+
+	Imports are dynamic. They are updated with any modifications made to a
+	binding mode, even at run time.
+
+	In the config, an imported mode may be defined after the *import* statement.
+
+	Example:
+```
+		# Shared bindings, active in the default and resize modes
+		mode "lib" {
+			bindsym XF86AudioMute exec pactl set-sink-mute @DEFAULT_SINK@ toggle
+		}
+		import lib
+
+		mode "resize" {
+			import lib
+			bindsym h set_size h 0.25
+			bindsym l set_size h 0.75
+			bindsym Escape mode default
+		}
+```
+
 *input* <input_device> <input-subcommands...>
 	For details on input subcommands, see *scroll-input*(5).
 
@@ -1800,8 +1828,9 @@ The default colors are:
 
 *mode* [--pango_markup] <mode> <mode-subcommands...>
 	The only valid _mode-subcommands..._ are *bindsym*, *bindcode*,
-	*bindswitch*, and *set*. If _--pango_markup_ is given, then _mode_ will be
-	interpreted as pango markup.
+	*bindswitch*, *bindgesture*, *unbindsym*, *unbindcode*, *unbindswitch*,
+	*unbindgesture*, *import*, and *set*. If _--pango_markup_ is given, then
+	_mode_ will be interpreted as pango markup.
 
 *mouse_warping* output|container|container_always|none
 	If _output_ is specified, the mouse will be moved to new outputs as you

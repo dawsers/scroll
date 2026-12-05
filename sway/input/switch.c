@@ -33,11 +33,8 @@ static bool sway_switch_trigger_test(enum sway_switch_trigger trigger,
 	abort(); // unreachable
 }
 
-static void execute_binding(struct sway_switch *sway_switch) {
-	struct sway_seat *seat = sway_switch->seat_device->sway_seat;
-	bool locked = server.session_lock.lock;
-
-	list_t *bindings = config->current_mode->switch_bindings;
+static struct sway_switch_binding *get_active_switch_binding(
+		list_t *bindings, struct sway_switch *sway_switch, bool locked) {
 	struct sway_switch_binding *matched_binding = NULL;
 	for (int i = 0; i < bindings->length; ++i) {
 		struct sway_switch_binding *binding = bindings->items[i];
@@ -61,6 +58,20 @@ static void execute_binding(struct sway_switch *sway_switch) {
 		if (binding_locked == locked) {
 			break;
 		}
+	}
+	return matched_binding;
+}
+
+static void execute_binding(struct sway_switch *sway_switch) {
+	struct sway_seat *seat = sway_switch->seat_device->sway_seat;
+	bool locked = server.session_lock.lock;
+
+	list_t *sources = config->current_mode->sources;
+	struct sway_switch_binding *matched_binding = NULL;
+	for (int i = 0; !matched_binding && i < sources->length; ++i) {
+		struct sway_mode *mode = sources->items[i];
+		matched_binding = get_active_switch_binding(mode->switch_bindings,
+				sway_switch, locked);
 	}
 
 	if (matched_binding) {

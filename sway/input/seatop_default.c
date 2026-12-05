@@ -134,6 +134,21 @@ static struct sway_binding* get_active_mouse_binding(
 	return current;
 }
 
+static struct sway_binding *get_active_mode_mouse_binding(
+		struct seatop_default_event *e, uint32_t modifiers, bool release,
+		bool on_titlebar, bool on_border, bool on_content, bool on_workspace,
+		const char *identifier) {
+	list_t *sources = config->current_mode->sources;
+	struct sway_binding *binding = NULL;
+	for (int i = 0; !binding && i < sources->length; ++i) {
+		struct sway_mode *mode = sources->items[i];
+		binding = get_active_mouse_binding(e, mode->mouse_bindings, modifiers,
+				release, on_titlebar, on_border, on_content, on_workspace,
+				identifier);
+	}
+	return binding;
+}
+
 /**
  * Remove a button (and duplicates) from the sorted list of currently pressed
  * buttons.
@@ -275,13 +290,11 @@ static bool trigger_pointer_button_binding(struct sway_seat *seat,
 	struct sway_binding *binding = NULL;
 	if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
 		state_add_button(e, button);
-		binding = get_active_mouse_binding(e,
-			config->current_mode->mouse_bindings, modifiers, false,
+		binding = get_active_mode_mouse_binding(e, modifiers, false,
 			on_titlebar, on_border, on_contents, on_workspace,
 			device_identifier);
 	} else {
-		binding = get_active_mouse_binding(e,
-			config->current_mode->mouse_bindings, modifiers, true,
+		binding = get_active_mode_mouse_binding(e, modifiers, true,
 			on_titlebar, on_border, on_contents, on_workspace,
 			device_identifier);
 		state_erase_button(e, button);
@@ -901,9 +914,8 @@ static void handle_pointer_axis(struct sway_seat *seat,
 	// Handle mouse bindings - x11 mouse buttons 4-7 - press event
 	struct sway_binding *binding = NULL;
 	state_add_button(e, button);
-	binding = get_active_mouse_binding(e, config->current_mode->mouse_bindings,
-			modifiers, false, on_titlebar, on_border, on_contents, on_workspace,
-			dev_id);
+	binding = get_active_mode_mouse_binding(e, modifiers, false,
+			on_titlebar, on_border, on_contents, on_workspace, dev_id);
 	if (binding) {
 		seat_execute_command(seat, binding);
 		handled = true;
@@ -919,9 +931,8 @@ static void handle_pointer_axis(struct sway_seat *seat,
 	}
 
 	// Handle mouse bindings - x11 mouse buttons 4-7 - release event
-	binding = get_active_mouse_binding(e, config->current_mode->mouse_bindings,
-			modifiers, true, on_titlebar, on_border, on_contents, on_workspace,
-			dev_id);
+	binding = get_active_mode_mouse_binding(e, modifiers, true,
+			on_titlebar, on_border, on_contents, on_workspace, dev_id);
 	state_erase_button(e, button);
 	if (binding) {
 		seat_execute_command(seat, binding);
@@ -971,6 +982,19 @@ static bool gesture_binding_check(list_t *bindings, enum gesture_type type,
 
 	free(input);
 
+	return false;
+}
+
+static bool mode_gesture_binding_check(enum gesture_type type, uint8_t fingers,
+		struct sway_input_device *device) {
+	list_t *sources = config->current_mode->sources;
+	for (int i = 0; i < sources->length; ++i) {
+		struct sway_mode *mode = sources->items[i];
+		if (gesture_binding_check(mode->gesture_bindings, type, fingers,
+					device)) {
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -1041,8 +1065,12 @@ static struct sway_gesture_binding* gesture_tracker_end_and_match(
 
 	// Match tracking result to binding
 	struct gesture *gesture = gesture_tracker_end(tracker);
-	struct sway_gesture_binding *binding = gesture_binding_match(
-			config->current_mode->gesture_bindings, gesture, input);
+	list_t *sources = config->current_mode->sources;
+	struct sway_gesture_binding *binding = NULL;
+	for (int i = 0; !binding && i < sources->length; ++i) {
+		struct sway_mode *mode = sources->items[i];
+		binding = gesture_binding_match(mode->gesture_bindings, gesture, input);
+	}
 	free(gesture);
 	free(input);
 
@@ -1071,8 +1099,7 @@ static void handle_hold_begin(struct sway_seat *seat,
 	// Start tracking gesture if there is a matching binding ...
 	struct sway_input_device *device =
 		event->pointer ? event->pointer->base.data : NULL;
-	list_t *bindings = config->current_mode->gesture_bindings;
-	if (gesture_binding_check(bindings, GESTURE_TYPE_HOLD, event->fingers, device)) {
+	if (mode_gesture_binding_check(GESTURE_TYPE_HOLD, event->fingers, device)) {
 		struct seatop_default_event *seatop = seat->seatop_data;
 		gesture_tracker_begin(&seatop->gestures, GESTURE_TYPE_HOLD, event->fingers);
 	} else {
@@ -1116,8 +1143,7 @@ static void handle_pinch_begin(struct sway_seat *seat,
 	// Start tracking gesture if there is a matching binding ...
 	struct sway_input_device *device =
 		event->pointer ? event->pointer->base.data : NULL;
-	list_t *bindings = config->current_mode->gesture_bindings;
-	if (gesture_binding_check(bindings, GESTURE_TYPE_PINCH, event->fingers, device)) {
+	if (mode_gesture_binding_check(GESTURE_TYPE_PINCH, event->fingers, device)) {
 		struct seatop_default_event *seatop = seat->seatop_data;
 		gesture_tracker_begin(&seatop->gestures, GESTURE_TYPE_PINCH, event->fingers);
 	} else {
@@ -1193,8 +1219,7 @@ static void handle_swipe_begin(struct sway_seat *seat,
 	// Start tracking gesture if there is a matching binding ...
 	struct sway_input_device *device =
 		event->pointer ? event->pointer->base.data : NULL;
-	list_t *bindings = config->current_mode->gesture_bindings;
-	if (gesture_binding_check(bindings, GESTURE_TYPE_SWIPE, event->fingers, device)) {
+	if (mode_gesture_binding_check(GESTURE_TYPE_SWIPE, event->fingers, device)) {
 		struct seatop_default_event *seatop = seat->seatop_data;
 		gesture_tracker_begin(&seatop->gestures, GESTURE_TYPE_SWIPE, event->fingers);
 	} else {

@@ -511,6 +511,32 @@ static bool key_history_is_released(struct sway_keyboard *keyboard) {
 	return true;
 }
 
+static struct sway_binding *get_active_mode_binding(
+		struct sway_keyboard *keyboard, const struct key_info *keyinfo,
+		bool release, bool locked, bool inhibited, const char *input,
+		bool exact_input) {
+	list_t *sources = config->current_mode->sources;
+	for (int i = 0; i < sources->length; ++i) {
+		struct sway_mode *mode = sources->items[i];
+		struct sway_binding *binding = NULL;
+		get_active_binding(&keyboard->state_keycodes, mode->keycode_bindings,
+				&binding, keyinfo->code_modifiers, release, locked, inhibited,
+				input, false, keyboard->effective_layout);
+		get_active_binding(&keyboard->state_keysyms_raw, mode->keysym_bindings,
+				&binding, keyinfo->raw_modifiers, release, locked, inhibited,
+				input, false, keyboard->effective_layout);
+		get_active_binding(&keyboard->state_keysyms_translated,
+				mode->keysym_bindings, &binding, keyinfo->translated_modifiers,
+				release, locked, inhibited, input, false,
+				keyboard->effective_layout);
+		if (binding) {
+			bool generic = strcmp(binding->input, input) != 0;
+			return exact_input && generic ? NULL : binding;
+		}
+	}
+	return NULL;
+}
+
 static void handle_key_event(struct sway_keyboard *keyboard,
 		struct wlr_keyboard_key_event *event) {
 	struct sway_seat *seat = keyboard->seat_device->sway_seat;
@@ -554,22 +580,9 @@ static void handle_key_event(struct sway_keyboard *keyboard,
 
 	bool handled = false;
 	// Identify active release binding
-	struct sway_binding *binding_released = NULL;
-	get_active_binding(&keyboard->state_keycodes,
-			config->current_mode->keycode_bindings, &binding_released,
-			keyinfo.code_modifiers, true, locked,
-			shortcuts_inhibited, device_identifier,
-			exact_identifier, keyboard->effective_layout);
-	get_active_binding(&keyboard->state_keysyms_raw,
-			config->current_mode->keysym_bindings, &binding_released,
-			keyinfo.raw_modifiers, true, locked,
-			shortcuts_inhibited, device_identifier,
-			exact_identifier, keyboard->effective_layout);
-	get_active_binding(&keyboard->state_keysyms_translated,
-			config->current_mode->keysym_bindings, &binding_released,
-			keyinfo.translated_modifiers, true, locked,
-			shortcuts_inhibited, device_identifier,
-			exact_identifier, keyboard->effective_layout);
+	struct sway_binding *binding_released = get_active_mode_binding(keyboard,
+			&keyinfo, true, locked, shortcuts_inhibited, device_identifier,
+			exact_identifier);
 
 	if (binding_released && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		// We triggered a new key binding, update key history
@@ -592,21 +605,8 @@ static void handle_key_event(struct sway_keyboard *keyboard,
 	// Identify and execute active pressed binding
 	struct sway_binding *binding = NULL;
 	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-		get_active_binding(&keyboard->state_keycodes,
-				config->current_mode->keycode_bindings, &binding,
-				keyinfo.code_modifiers, false, locked,
-				shortcuts_inhibited, device_identifier,
-				exact_identifier, keyboard->effective_layout);
-		get_active_binding(&keyboard->state_keysyms_raw,
-				config->current_mode->keysym_bindings, &binding,
-				keyinfo.raw_modifiers, false, locked,
-				shortcuts_inhibited, device_identifier,
-				exact_identifier, keyboard->effective_layout);
-		get_active_binding(&keyboard->state_keysyms_translated,
-				config->current_mode->keysym_bindings, &binding,
-				keyinfo.translated_modifiers, false, locked,
-				shortcuts_inhibited, device_identifier,
-				exact_identifier, keyboard->effective_layout);
+		binding = get_active_mode_binding(keyboard, &keyinfo, false, locked,
+				shortcuts_inhibited, device_identifier, exact_identifier);
 	}
 
 	// Set up (or clear) keyboard repeat for a pressed binding. Since the

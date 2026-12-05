@@ -995,18 +995,8 @@ void ipc_client_handle_command(struct ipc_client *client, uint32_t payload_lengt
 
 	case IPC_GET_BINDINGS:
 	{
-		struct sway_mode *mode = NULL;
-		if (strlen(buf) > 0) {
-			for (int i = 0; i < config->modes->length; i++) {
-				struct sway_mode *m = config->modes->items[i];
-				if (strcmp(buf, m->name) == 0) {
-					mode = m;
-					break;
-				}
-			}
-		} else {
-			mode = config->current_mode;
-		}
+		struct sway_mode *mode = strlen(buf) > 0 ? mode_find(buf)
+			: config->current_mode;
 		if (!mode) {
 			const char *error = "{ \"success\": false, \"error\": \"No binding mode with that name\" }";
 			ipc_send_reply(client, payload_type, error,

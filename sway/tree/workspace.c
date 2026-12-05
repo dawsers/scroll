@@ -504,17 +504,20 @@ char *workspace_next_name_in_virtual_output(struct sway_virtual_output *vo) {
 			vo->name);
 	// Scan for available workspace names by looking through output-workspace
 	// assignments primarily, falling back to bindings and numbers.
-	struct sway_mode *mode = config->current_mode;
+	list_t *sources = config->current_mode->sources;
 
 	int order = INT_MAX;
 	char *target = NULL;
-	for (int i = 0; i < mode->keysym_bindings->length; ++i) {
-		workspace_name_from_binding(mode->keysym_bindings->items[i],
-				vo, &order, &target);
-	}
-	for (int i = 0; i < mode->keycode_bindings->length; ++i) {
-		workspace_name_from_binding(mode->keycode_bindings->items[i],
-				vo, &order, &target);
+	for (int m = 0; m < sources->length; ++m) {
+		struct sway_mode *mode = sources->items[m];
+		for (int i = 0; i < mode->keysym_bindings->length; ++i) {
+			workspace_name_from_binding(mode->keysym_bindings->items[i],
+					vo, &order, &target);
+		}
+		for (int i = 0; i < mode->keycode_bindings->length; ++i) {
+			workspace_name_from_binding(mode->keycode_bindings->items[i],
+					vo, &order, &target);
+		}
 	}
 	for (int i = 0; i < config->workspace_configs->length; ++i) {
 		// Unlike with bindings, this does not guarantee order

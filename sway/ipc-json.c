@@ -1894,40 +1894,78 @@ json_object *ipc_json_describe_binding(struct sway_binding *binding) {
 	return json_binding;
 }
 
+static bool key_binding_overridden(list_t *sources, int count,
+		struct sway_binding *binding) {
+	for (int m = 0; m < count; m++) {
+		struct sway_mode *mode = sources->items[m];
+		list_t *lists[] = { mode->keysym_bindings, mode->keycode_bindings,
+			mode->mouse_bindings };
+		for (int l = 0; l < 3; l++) {
+			for (int i = 0; i < lists[l]->length; i++) {
+				if (binding_key_compare(lists[l]->items[i], binding)) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+static bool switch_binding_overridden(list_t *sources, int count,
+		struct sway_switch_binding *binding) {
+	for (int m = 0; m < count; m++) {
+		struct sway_mode *mode = sources->items[m];
+		for (int i = 0; i < mode->switch_bindings->length; i++) {
+			if (binding_switch_compare(mode->switch_bindings->items[i], binding)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static void add_mode_binding(json_object *bindings, json_object *json_binding,
+		struct sway_mode *mode) {
+	if (json_binding) {
+		json_object_object_add(json_binding, "mode",
+				json_object_new_string(mode->name));
+		json_object_array_add(bindings, json_binding);
+	}
+}
+
 json_object *ipc_json_describe_binding_mode(struct sway_mode *mode) {
 	json_object *json_mode = json_object_new_object();
 	json_object_object_add(json_mode, "mode", json_object_new_string(mode->name));
 
+	json_object *imports = json_object_new_array();
+	for (int i = 0; i < mode->imports->length; i++) {
+		json_object_array_add(imports,
+				json_object_new_string(mode->imports->items[i]));
+	}
+	json_object_object_add(json_mode, "imports", imports);
+
+	// The bindings of the mode, then those of the modes it imports
+	list_t *sources = mode->sources;
 	json_object *bindings = json_object_new_array();
-	for (int i = 0; i < mode->keysym_bindings->length; i++) {
-		struct sway_binding *binding = mode->keysym_bindings->items[i];
-		json_object *json_binding = ipc_json_describe_binding(binding);
-		if (json_binding) {
-			json_object_array_add(bindings, json_binding);
+	for (int m = 0; m < sources->length; m++) {
+		struct sway_mode *source = sources->items[m];
+		list_t *lists[] = { source->keysym_bindings, source->keycode_bindings,
+			source->mouse_bindings };
+		for (int l = 0; l < 3; l++) {
+			for (int i = 0; i < lists[l]->length; i++) {
+				struct sway_binding *binding = lists[l]->items[i];
+				if (!key_binding_overridden(sources, m, binding)) {
+					add_mode_binding(bindings,
+							ipc_json_describe_binding(binding), source);
+				}
+			}
 		}
-	}
-
-	for (int i = 0; i < mode->keycode_bindings->length; i++) {
-		struct sway_binding *binding = mode->keycode_bindings->items[i];
-		json_object *json_binding = ipc_json_describe_binding(binding);
-		if (json_binding) {
-			json_object_array_add(bindings, json_binding);
-		}
-	}
-
-	for (int i = 0; i < mode->mouse_bindings->length; i++) {
-		struct sway_binding *binding = mode->mouse_bindings->items[i];
-		json_object *json_binding = ipc_json_describe_binding(binding);
-		if (json_binding) {
-			json_object_array_add(bindings, json_binding);
-		}
-	}
-
-	for (int i = 0; i < mode->switch_bindings->length; i++) {
-		struct sway_switch_binding *binding = mode->switch_bindings->items[i];
-		json_object *json_binding = ipc_json_describe_switch_binding(binding);
-		if (json_binding) {
-			json_object_array_add(bindings, json_binding);
+		for (int i = 0; i < source->switch_bindings->length; i++) {
+			struct sway_switch_binding *binding = source->switch_bindings->items[i];
+			if (!switch_binding_overridden(sources, m, binding)) {
+				add_mode_binding(bindings,
+						ipc_json_describe_switch_binding(binding), source);
+			}
 		}
 	}
 

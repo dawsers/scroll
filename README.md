@@ -69,6 +69,9 @@ supports some added features:
 
 * Optionally, minimize windows to scratchpad.
 
+* `import` key binding modes: You can create, import, reuse, and trigger at
+  runtime different key binding layers.
+
 For more videos explaining the different features, check the
 [TUTORIAL](https://github.com/dawsers/scroll/blob/master/TUTORIAL.md).
 
@@ -599,7 +602,9 @@ animations {
 *scroll* provides a quite powerful key binding system where you can use
 keys, mouse buttons or trackpad gestures to run different actions. You can also
 use *modes* which allow you to have modal key bindings, where several actions
-are available when you type a prefix. You can read all about this in `man 5 scroll`.
+are available when you type a prefix. Inside a *mode*, you can `import` other
+*modes* to create complex layers of bindings. You can read all about this in
+`man 5 scroll`.
 
 The main way to set key bindings is through `bindsym`. `bindsym` uses the
 symbols associated to each key in the active keyboard layout. For example,
@@ -696,6 +701,25 @@ use the name of the mode to add interesting information. Read
 [this section](#screenshots) for an example. It sets the mode name to a
 string that shows the different key bindings for the mode, so you have
 "documentation" on your desktop bar.
+
+To avoid having to duplicate your bindings into different modes, you can `import`
+modes into other modes, allowing you to create different layers of bindings that
+can be triggered at runtime.
+
+```
+# Shared bindings, active in the default and resize modes
+mode "lib" {
+    bindsym XF86AudioMute exec pactl set-sink-mute @DEFAULT_SINK@ toggle
+}
+import lib
+
+mode "resize" {
+    import lib
+    bindsym h set_size h 0.25
+    bindsym l set_size h 0.75
+    bindsym Escape mode default
+}
+```
 
 ### Lock and Suspend
 
@@ -2402,7 +2426,7 @@ insertion location.
 `center_horizontal_if_fits`, `center_vertical_if_fits`,
 `default_decoration`, `default_border csd`, `default_floating_border csd`,
 `focus_follows_mouse full`, `focus_wrapping stay`,
-`fullscreen_on_request default|layout`, `titlebar_border_radius`,
+`fullscreen_on_request default|layout`, `import`, `titlebar_border_radius`,
 `kill focused|unfocused|all`, `send_shortcut`, `workspace swap`,
 `virtual_output`, `xdg_activation_force`
 

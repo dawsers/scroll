@@ -1542,13 +1542,6 @@ An object called "scroller", containing the following properties:
 |- infinite
 :  boolean
 :  Is the workspace in infinite mode?
-|- pan\_x
-:  double
-:  Horizontal position of the viewport in layout units
-|- pan\_y
-:  double
-:  Vertical position of the viewport in layout units
-
 
 *Example Reply:*
 ```
@@ -1567,8 +1560,6 @@ An object called "scroller", containing the following properties:
 		"reorder": "auto",
 		"floating": false,
 		"infinite": false,
-		"pan_x": 0.0,
-		"pan_y": 0.0
 	}
 }
 ```
@@ -1769,7 +1760,7 @@ A space view object has the following properties:
 
 *MESSAGE*++
 When sent with a binding mode name as the payload, it retrieves the list
-of bindings associated with the mode in the payload.
+of bindings active in the mode in the payload.
 
 The format and response is the same as GET_BINDINGS without a payload.
 
@@ -1777,7 +1768,9 @@ The format and response is the same as GET_BINDINGS without a payload.
 ## 123. GET_BINDINGS (WITHOUT A PAYLOAD)
 
 *MESSAGE*++
-Retrieve the list of bindings for the current binding mode
+Retrieve the list of bindings active in the current binding mode. Its own
+bindings, followed by those of the modes it imports (see *import* in
+*scroll*(5)).
 
 *REPLY*++
 An object with the following properties:
@@ -1788,9 +1781,12 @@ An object with the following properties:
 |- mode
 :  string
 :  Current binding mode name
+|- imports
+:  array
+:  The names of the modes the mode imports directly, in order
 |- bindings
 :  array
-:  An array with all the bindings for mode
+:  An array with all the bindings active in the mode
 
 The array contains objects with the following properties:
 
@@ -1824,12 +1820,19 @@ The array contains objects with the following properties:
 :  string
 :  Only available for switch bindings (_table_mode_ or _lid_): "off", "on" or
    "toggle"
+|- imports
+:  array
+:  The names of the modes the mode imports directly, in order
+|- bindings
+:  array
+:  An array with all the bindings active in the mode
 
 
 *Example Reply:*
 ```
 {
   "mode": "default",
+  "imports": [],
   "bindings": [
     {
       "command": "kill",
@@ -1843,7 +1846,8 @@ The array contains objects with the following properties:
         "BackSpace"
       ],
       "symbol": "BackSpace",
-      "input_type": "keyboard"
+      "input_type": "keyboard",
+      "mode": "default"
     },
     {
       "command": "reload",
@@ -1858,7 +1862,8 @@ The array contains objects with the following properties:
         "c"
       ],
       "symbol": "c",
-      "input_type": "keyboard"
+      "input_type": "keyboard",
+      "mode": "default"
     },
     {
       "command": "scale_workspace incr -0.05",
@@ -1875,7 +1880,8 @@ The array contains objects with the following properties:
         "SWAY_SCROLL_UP"
       ],
       "symbol": "SWAY_SCROLL_UP",
-      "input_type": "mouse"
+      "input_type": "mouse",
+      "mode": "default"
     },
     {
       "command": "scale_workspace incr 0.05",
@@ -1892,13 +1898,15 @@ The array contains objects with the following properties:
         "SWAY_SCROLL_DOWN"
       ],
       "symbol": "SWAY_SCROLL_DOWN",
-      "input_type": "mouse"
+      "input_type": "mouse",
+      "mode": "default"
     },
     {
       "command": "exec echo \"lid\"",
       "input_type": "lid",
       "trigger": "on",
-      "flags": []
+      "flags": [],
+      "mode": "default"
     }
   ]
 }

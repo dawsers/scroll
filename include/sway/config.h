@@ -117,6 +117,8 @@ struct sway_mode {
 	list_t *mouse_bindings;
 	list_t *switch_bindings;
 	list_t *gesture_bindings;
+	list_t *imports; // names of the imported modes
+	list_t *sources; // struct sway_mode, mode and imports in order of precedence
 	bool pango;
 };
 
@@ -828,6 +830,16 @@ void free_sway_binding(struct sway_binding *sb);
 void free_switch_binding(struct sway_switch_binding *binding);
 
 void free_gesture_binding(struct sway_gesture_binding *binding);
+
+bool binding_key_compare(struct sway_binding *binding_a,
+		struct sway_binding *binding_b);
+
+bool binding_switch_compare(struct sway_switch_binding *binding_a,
+		struct sway_switch_binding *binding_b);
+
+struct sway_mode *mode_find(const char *name);
+
+struct sway_mode *mode_create(const char *name, bool pango);
 
 void seat_execute_command(struct sway_seat *seat, struct sway_binding *binding);
 

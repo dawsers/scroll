@@ -166,6 +166,7 @@ sway_cmd cmd_gesture_scroll_sensitivity_mouse;
 sway_cmd cmd_gesture_scroll_friction;
 sway_cmd cmd_infinite_speed_scale;
 sway_cmd cmd_hide_edge_borders;
+sway_cmd cmd_import;
 sway_cmd cmd_include;
 sway_cmd cmd_inhibit_idle;
 sway_cmd cmd_input;
