@@ -232,6 +232,13 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 					"Need a container to move");
 		}
 	}
+	if (!container->view && !container_is_floating_or_child(container)) {
+		container = container_get_active_container(container);
+		if (!container) {
+			return cmd_results_new(CMD_INVALID,
+					"Need a container to move");
+		}
+	}
 
 	if (container->pending.fullscreen_mode == FULLSCREEN_GLOBAL) {
 		return cmd_results_new(CMD_FAILURE,
@@ -342,14 +349,12 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 			return cmd_results_new(CMD_FAILURE,
 					"Mark '%s' not found", argv[1]);
 		}
+		if (container_is_scratchpad_hidden_or_child(dest_con)) {
+			return cmd_move_to_scratchpad();
+		}
 		destination = &dest_con->pending.workspace->node;
 	} else {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
-	}
-
-	if (destination->type == N_CONTAINER &&
-			container_is_scratchpad_hidden(destination->sway_container)) {
-		return cmd_move_to_scratchpad();
 	}
 
 	if (container_is_sticky_or_child(container) && old_output &&
@@ -411,7 +416,7 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 	}
 
 	// restore focus
-	if (focus == &container->node) {
+	if (focus == &container->node || (old_parent && focus == &old_parent->node)) {
 		focus = NULL;
 		if (old_parent != container->pending.parent) {
 			focus = seat_get_focus_inactive(seat, &old_parent->node);

@@ -614,7 +614,7 @@ void container_begin_destroy(struct sway_container *con) {
 }
 
 void container_reap_empty(struct sway_container *con) {
-	if (con->view) {
+	if (con->view || con->node.destroying) {
 		return;
 	}
 	struct sway_workspace *ws = con->pending.workspace;
@@ -1082,7 +1082,10 @@ void container_set_floating(struct sway_container *container, bool enable) {
 
 		if (old_parent) {
 			if (set_focus) {
-				seat_set_raw_focus(seat, &old_parent->node);
+				struct sway_node *sibling =	seat_get_focus_inactive(seat, &old_parent->node);
+				if (sibling) {
+					seat_set_raw_focus(seat, sibling);
+				}
 				seat_set_raw_focus(seat, &container->node);
 			}
 			container_reap_empty(old_parent);

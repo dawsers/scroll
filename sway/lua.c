@@ -486,6 +486,7 @@ static int scroll_command(lua_State *L) {
 	}
 	// Remove command_data
 	luaL_unref(config->lua.state, LUA_REGISTRYINDEX, config->lua.command_data);
+	config->lua.command_data = LUA_NOREF;
 	const char *lua_cmd = luaL_checkstring(L, 2);
 	char *cmd = strdup(lua_cmd);
 	list_t *results = execute_command(cmd, seat, container);
@@ -587,7 +588,7 @@ static int scroll_focused_container(lua_State *L) {
 }
 
 static int scroll_context_container(lua_State *L) {
-	struct sway_container *container = config->lua.context_container;
+	struct sway_container *container = container_get_by_id(config->lua.context_container);
 	lua_push_node(L, container ? &container->node : NULL);
 	return 1;
 }

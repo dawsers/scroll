@@ -354,6 +354,9 @@ static struct sway_seat_node *seat_node_from_node(
 		// these don't get seat nodes ever
 		return NULL;
 	}
+	if (node->destroying) {
+		return NULL;
+	}
 
 	struct sway_seat_node *seat_node = NULL;
 	wl_list_for_each(seat_node, &seat->focus_stack, link) {
@@ -1168,6 +1171,9 @@ static void set_workspace(struct sway_seat *seat,
 
 void seat_set_raw_focus(struct sway_seat *seat, struct sway_node *node) {
 	struct sway_seat_node *seat_node = seat_node_from_node(seat, node);
+	if (!seat_node) {
+		return;
+	}
 	wl_list_remove(&seat_node->link);
 	wl_list_insert(&seat->focus_stack, &seat_node->link);
 	node_set_dirty(node);

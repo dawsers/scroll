@@ -1013,6 +1013,7 @@ void ipc_client_handle_command(struct ipc_client *client, uint32_t payload_lengt
 	case IPC_LUA_EVAL:
 	{
 		json_object *resp = lua_eval(buf);
+		transaction_commit_dirty();
 		const char *json_string = json_object_to_json_string(resp);
 		ipc_send_reply(client, payload_type, json_string, (uint32_t)strlen(json_string));
 		json_object_put(resp);

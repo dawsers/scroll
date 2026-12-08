@@ -2069,3 +2069,17 @@ void transaction_commit_dirty(void) {
 void transaction_commit_dirty_client(void) {
 	_transaction_commit_dirty(false);
 }
+
+static struct wl_event_source *scheduled_commit = NULL;
+
+static void handle_scheduled_commit(void *data) {
+	scheduled_commit = NULL;
+	transaction_commit_dirty();
+}
+
+void transaction_schedule_commit(void) {
+	if (!scheduled_commit) {
+		scheduled_commit = wl_event_loop_add_idle(server.wl_event_loop,
+			handle_scheduled_commit, NULL);
+	}
+}

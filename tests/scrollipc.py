@@ -70,6 +70,27 @@ class ScrollIPC:
             raise ValueError(f"Unexpected reply type: {reply_type}")
         return json.loads(reply_payload)
 
+    def subscribe(self, events: list[str]) -> None:
+        """Ask for events. Use a connection of its own: the events arrive
+        mixed with the replies."""
+        self._send(IPC_SUBSCRIBE, json.dumps(events))
+        reply_type, reply_payload = self._recv()
+        if reply_type != IPC_SUBSCRIBE:
+            raise ValueError(f"Unexpected reply type: {reply_type}")
+        if not json.loads(reply_payload).get("success"):
+            raise ValueError(f"Subscription failed: {reply_payload}")
+
+    def recv_event(self, timeout: float = 5.0) -> tuple[int, dict]:
+        """The next event of a subscribed connection: its type and payload."""
+        self.sock.settimeout(timeout)
+        try:
+            event_type, payload = self._recv()
+        finally:
+            self.sock.settimeout(None)
+        result = json.loads(payload)
+        assert isinstance(result, dict)
+        return event_type, result
+
     def lua_eval(self, code: str) -> dict:
         self._send(IPC_LUA_EVAL, code)
         reply_type, reply_payload = self._recv()

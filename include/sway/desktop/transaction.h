@@ -42,6 +42,14 @@ void transaction_commit_dirty(void);
 void transaction_commit_dirty_client(void);
 
 /**
+ * Schedule a transaction commit to happen when the current event handler ends.
+ * If code that runs within other operations commits a transaction, it could
+ * cause nodes it is still using to be freed (for example, dragging a window
+ * that closes in the middle of the drag).
+ */
+void transaction_schedule_commit(void);
+
+/**
  * Set the type of animation for the next transaction commit. It is the default
  * animation if not set.
  *

@@ -98,7 +98,6 @@ void layout_init(struct sway_workspace *workspace) {
 	workspace->layout.align_axes = ALIGN_AXIS_NONE;
 	workspace->layout.align_container = NULL;
 	toggle_size_init(workspace);
-	ipc_event_scroller("new", workspace);
 }
 
 void layout_set_type(struct sway_workspace *workspace, enum sway_container_layout type) {
@@ -5327,7 +5326,7 @@ void layout_drag_set(struct sway_seat *seat, bool *flag, bool dragging) {
 	if (!layout_dragging()) {
 		// Every workspace was unlocked while dragging
 		root_for_each_workspace(drag_ended_iterator, NULL);
-		transaction_commit_dirty();
+		transaction_schedule_commit();
 	}
 	// The pointer may be in the outer gaps of a workspace that was locked
 	layout_edge_pan_update(seat);

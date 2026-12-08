@@ -314,10 +314,10 @@ struct sway_workspace *workspace_create_in_virtual_output(
 	}
 	wlr_ext_workspace_handle_v1_set_active(ws->ext_workspace,
 		workspace_is_visible_settled(ws));
+	layout_init(ws);
 	ipc_event_workspace(NULL, ws, "init");
 	wl_signal_emit_mutable(&root->events.new_node, &ws->node);
-
-	layout_init(ws);
+	ipc_event_scroller("new", ws);
 
 	if (layout_overview_workspaces_enabled()) {
 		// Re-do workspaces overview when creating a new workspace
@@ -366,6 +366,9 @@ void workspace_destroy(struct sway_workspace *workspace) {
 }
 
 void workspace_begin_destroy(struct sway_workspace *workspace) {
+	if (workspace->node.destroying) {
+		return;
+	}
 	sway_log(SWAY_DEBUG, "Destroying workspace '%s'", workspace->name);
 	ipc_event_workspace(NULL, workspace, "empty"); // intentional
 	wl_signal_emit_mutable(&workspace->node.events.destroy, &workspace->node);
@@ -1137,6 +1140,9 @@ static bool find_urgent_iterator(struct sway_container *con, void *data) {
 }
 
 void workspace_detect_urgent(struct sway_workspace *workspace) {
+	if (workspace->node.destroying) {
+		return;
+	}
 	bool new_urgent = (bool)workspace_find_container(workspace,
 			find_urgent_iterator, NULL);
 

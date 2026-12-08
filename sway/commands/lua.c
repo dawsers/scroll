@@ -27,6 +27,12 @@ static struct sway_lua_script *find_or_create_script(list_t *scripts, const char
 	return script;
 }
 
+static size_t context_container_id(void) {
+	struct sway_container *container = config->handler_context.container;
+	return (config->handler_context.node_overridden && container) ?
+		container->node.id : 0;
+}
+
 struct cmd_results *cmd_lua(int argc, char **argv) {
 	struct cmd_results *error = NULL;
 	if ((error = checkarg(argc, "lua", EXPECTED_AT_LEAST, 1))) {
@@ -97,12 +103,8 @@ cleanup:
 		return res;
 	}
 
-	struct sway_container *old_context_container = config->lua.context_container;
-	if (config->handler_context.node_overridden) {
-		config->lua.context_container = config->handler_context.container;
-	} else {
-		config->lua.context_container = NULL;
-	}
+	size_t old_context_container = config->lua.context_container;
+	config->lua.context_container = context_container_id();
 
 	int err = luaL_loadfile(config->lua.state, expanded_path);
 	if (err != LUA_OK) {
@@ -151,12 +153,8 @@ struct cmd_results *cmd_lua_eval(int argc, char **argv) {
 		return error;
 	}
 
-	struct sway_container *old_context_container = config->lua.context_container;
-	if (config->handler_context.node_overridden) {
-		config->lua.context_container = config->handler_context.container;
-	} else {
-		config->lua.context_container = NULL;
-	}
+	size_t old_context_container = config->lua.context_container;
+	config->lua.context_container = context_container_id();
 
 	struct cmd_results *res = NULL;
 
