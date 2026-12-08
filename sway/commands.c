@@ -277,6 +277,17 @@ static void set_config_node(struct sway_node *node, bool node_overridden) {
 	}
 }
 
+static void containers_keep(list_t *containers, bool keep) {
+	for (int i = 0; containers && i < containers->length; ++i) {
+		struct sway_container *container = containers->items[i];
+		if (keep) {
+			node_ref(&container->node);
+		} else {
+			node_unref(&container->node);
+		}
+	}
+}
+
 list_t *execute_command(char *_exec, struct sway_seat *seat,
 		struct sway_container *con) {
 	char *cmd;
@@ -300,7 +311,15 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 		return NULL;
 	}
 
+	static int nesting = 0;
+	const struct sway_handler_context outer_context = config->handler_context;
+	++nesting;
+
 	config->handler_context.seat = seat;
+	if (con) {
+		node_ref(&con->node);
+	}
+	lua_flush_earlier_events();
 
 	do {
 		for (; isspace(*head); ++head) {}
@@ -316,8 +335,11 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 					free(error);
 					goto cleanup;
 				}
+				containers_keep(containers, false);
 				list_free(containers);
 				containers = criteria_get_containers(criteria);
+				// Make sure the containers are not freed until the command ends
+				containers_keep(containers, true);
 				head += strlen(criteria->raw);
 				criteria_destroy(criteria);
 				using_criteria = true;
@@ -360,7 +382,11 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 		}
 
 
-		if (!using_criteria) {
+		if (!using_criteria && con && con->node.destroying) {
+			// A previous command of the list destroyed it
+			list_add(res_list,
+					cmd_results_new(CMD_FAILURE, "No matching node."));
+		} else if (!using_criteria) {
 			if (con) {
 				set_config_node(&con->node, true);
 			} else {
@@ -368,6 +394,7 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 						false);
 			}
 			struct cmd_results *res = handler->handle(argc-1, argv+1);
+			lua_flush_events();
 			list_add(res_list, res);
 			if (res->status == CMD_INVALID) {
 				free_argv(argc, argv);
@@ -378,10 +405,16 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 					cmd_results_new(CMD_FAILURE, "No matching node."));
 		} else {
 			struct cmd_results *fail_res = NULL;
+			bool matched = false;
 			for (int i = 0; i < containers->length; ++i) {
 				struct sway_container *container = containers->items[i];
+				if (container->node.destroying) {
+					continue;
+				}
+				matched = true;
 				set_config_node(&container->node, true);
 				struct cmd_results *res = handler->handle(argc-1, argv+1);
+				lua_flush_events();
 				if (res->status == CMD_SUCCESS) {
 					free_cmd_results(res);
 				} else {
@@ -397,12 +430,24 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 					}
 				}
 			}
-			list_add(res_list,
-					fail_res ? fail_res : cmd_results_new(CMD_SUCCESS, NULL));
+			if (!matched) {
+				list_add(res_list,
+						cmd_results_new(CMD_FAILURE, "No matching node."));
+			} else {
+				list_add(res_list,
+						fail_res ? fail_res : cmd_results_new(CMD_SUCCESS, NULL));
+			}
 		}
 		free_argv(argc, argv);
 	} while(head);
 cleanup:
+	if (con) {
+		node_unref(&con->node);
+	}
+	containers_keep(containers, false);
+	if (--nesting > 0) {
+		config->handler_context = outer_context;
+	}
 	free(exec);
 	list_free(containers);
 	return res_list;

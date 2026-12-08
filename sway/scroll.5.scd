@@ -2846,6 +2846,15 @@ local process_data = scroll.exec_process("kitty")
 	This function returns an _id_ you need to store if you want to be able to
 	remove the callback later.
 
+	Callbacks can run any command, so they are never called while the
+	compositor is in the middle of an operation. They run as soon as the
+	operation that caused their event is complete. If it was a command, that
+	is before the next command of its list; if it was *command* or another
+	function of this API, before the function returns. "view_map" callbacks
+	run when the *for_window* rules of the new window have been applied,
+	before it gets focus, and "view_unmap" and "close" IPC event callbacks
+	while the window still exists.
+
 *remove__callback(id)*
 	Removes a callback set earlier using *add_callback*. _id_ is the unique
 	identifier returned by *add_callback*.

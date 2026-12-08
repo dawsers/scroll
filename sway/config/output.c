@@ -17,6 +17,7 @@
 #include "sway/input/cursor.h"
 #include "sway/layers.h"
 #include "sway/lock.h"
+#include "sway/lua.h"
 #include "sway/output.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
@@ -1183,23 +1184,37 @@ static bool apply_resolved_output_configs(struct matched_output_config *configs,
 
 	wlr_output_swapchain_manager_apply(&swapchain_mgr);
 
+	// A Lua workspace_create callback could run a command that disables an
+	// output, so make sure we don't access destroying outputs. First we add
+	// a reference to the node so it cannot be freed when a transaction commits,
+	// so we can check if it is being destroyed.
+	for (size_t idx = 0; idx < configs_len; idx++) {
+		node_ref(&configs[idx].output->node);
+	}
 	for (size_t idx = 0; idx < configs_len; idx++) {
 		struct matched_output_config *cfg = &configs[idx];
 		struct wlr_backend_output_state *backend_state = &states[idx];
 		struct config_output_state *config_state = &config_states[idx];
+		if (cfg->output->node.destroying) {
+			continue;
+		}
 		sway_log(SWAY_DEBUG, "Finalizing config for %s",
 			cfg->output->wlr_output->name);
 		finalize_output_config(cfg->config, cfg->output, &backend_state->base, config_state);
+		lua_flush_events();
 	}
 
 	// Output layout being applied in finalize_output_config can shift outputs
 	// around, so we do a second pass to update positions and arrange.
 	for (size_t idx = 0; idx < configs_len; idx++) {
 		struct matched_output_config *cfg = &configs[idx];
-		output_update_position(cfg->output);
-		arrange_layers(cfg->output);
-		// Set the new position for the scene_output
-		wlr_scene_output_set_position(cfg->output->scene_output, cfg->output->lx, cfg->output->ly);
+		if (!cfg->output->node.destroying) {
+			output_update_position(cfg->output);
+			arrange_layers(cfg->output);
+			// Set the new position for the scene_output
+			wlr_scene_output_set_position(cfg->output->scene_output, cfg->output->lx, cfg->output->ly);
+		}
+		node_unref(&cfg->output->node);
 	}
 
 	// After modifying the positions for the scene outputs, we recalculate visibility

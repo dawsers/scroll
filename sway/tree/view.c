@@ -1078,6 +1078,8 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 
 	// Lua callbacks
 	lua_execute_view_map_cbs(view);
+	lua_flush_events();
+	ws = container->pending.workspace;
 
 	if (!fullscreen && ws && ws->fullscreen) {
 		if (config->fullscreen_movefocus == FULLSCREEN_MOVEFOCUS_FOLLOW) {
@@ -1128,6 +1130,8 @@ void view_unmap(struct sway_view *view) {
 	view->lua.mapped = false;
 	// Lua callbacks
 	lua_execute_view_unmap_cbs(view);
+	ipc_event_window(view->container, "close");
+	lua_flush_events();
 
 	wl_signal_emit_mutable(&view->events.unmap, view);
 

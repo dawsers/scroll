@@ -776,6 +776,15 @@ function scroll.scratchpad_hide(container) end
 --- This function returns an id you need to store if you want to be able to
 --- remove the callback later.
 ---
+--- Callbacks can run any command, so they are never called while the
+--- compositor is in the middle of an operation. They run as soon as the
+--- operation that caused their event is complete. If it was a command, that
+--- is before the next command of its list; if it was scroll.command() or
+--- another function of this API, before the function returns. "view_map"
+--- callbacks run when the for_window rules of the new window have been
+--- applied, before it gets focus, and "view_unmap" and "close" IPC event
+--- callbacks while the window still exists.
+---
 --- @param event string
 --- @param cb_func function
 --- @param cb_data any

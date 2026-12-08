@@ -1,4 +1,6 @@
 #include <fcntl.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
 #include <lua.h>
 #include <lauxlib.h>
 #include <json.h>
@@ -8,6 +10,7 @@
 #include "sway/tree/view.h"
 #include "sway/tree/container.h"
 #include "sway/tree/workspace.h"
+#include "sway/tree/arrange.h"
 #include "sway/tree/virtual_output.h"
 #include "sway/tree/node.h"
 #include "sway/output.h"
@@ -131,6 +134,31 @@ static void safe_pcall(lua_State *L, int nargs) {
 		sway_log(SWAY_ERROR, "Lua error: %s", msg ? msg : "unknown error");
 		lua_pop(L, 1);
 	}
+}
+
+// Calls the callbacks of the list with the `nargs` values at the top of the
+// stack, followed by the data of each callback, and pops the values
+// Callbacks can add and remove callbacks, themselves included, so it walks a
+// copy of the list, skipping the ones that don't exist any more
+static void call_callbacks(lua_State *L, list_t *callbacks, int nargs) {
+	const int args = lua_gettop(L) - nargs + 1;
+	lua_checkstack(L, STACK_MIN);
+	list_t *current = create_list();
+	list_cat(current, callbacks);
+	for (int i = 0; i < current->length; ++i) {
+		struct sway_lua_closure *closure = current->items[i];
+		if (list_find(callbacks, closure) < 0) {
+			continue;
+		}
+		lua_rawgeti(L, LUA_REGISTRYINDEX, closure->cb_function);
+		for (int n = 0; n < nargs; ++n) {
+			lua_pushvalue(L, args + n);
+		}
+		lua_rawgeti(L, LUA_REGISTRYINDEX, closure->cb_data);
+		safe_pcall(L, nargs + 1);
+	}
+	list_free(current);
+	lua_pop(L, nargs);
 }
 
 static int scroll_state_get_value(lua_State *L) {
@@ -379,7 +407,9 @@ static struct sway_node *lua_to_node(lua_State *L, int index) {
 		return NULL;
 	}
 	size_t id = lua_tointeger(L, index);
-	return node_by_id(id);
+	// Invalidate destroying nodes
+	struct sway_node *node = node_by_id(id);
+	return (node && !node->destroying) ? node : NULL;
 }
 
 static struct sway_container *lua_to_container(lua_State *L, int index) {
@@ -508,13 +538,8 @@ static int scroll_command(lua_State *L) {
 	}
 
 	// Lua callback: "command_end" only applies to commands executed from Lua scripts
-	for (int i = 0; i < config->lua.cbs_command_end->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_command_end->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, config->lua.command_data);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, config->lua.command_data);
+	call_callbacks(config->lua.state, config->lua.cbs_command_end, 1);
 	return 1;
 }
 
@@ -834,6 +859,7 @@ static int scroll_view_set_urgent(lua_State *L) {
 	struct sway_view *view = lua_to_view(L, 1);
 	if (view) {
 		view_set_urgent(view, urgent);
+		lua_flush_events();
 	}
 	return 0;
 }
@@ -898,6 +924,7 @@ static int scroll_container_set_focus(lua_State *L) {
 	struct sway_seat *seat = input_manager_current_seat();
 	seat_set_focus_container(seat, container);
 	seat_consider_warp_to_focus(seat);
+	lua_flush_events();
 	return 0;
 }
 
@@ -1357,6 +1384,7 @@ static int scroll_workspace_set_focus(lua_State *L) {
 		seat_set_focus(seat, focus);
 	}
 	seat_consider_warp_to_focus(seat);
+	lua_flush_events();
 	return 0;
 }
 
@@ -1366,12 +1394,17 @@ static int scroll_workspace_get_name(lua_State *L) {
 		lua_pushnil(L);
 		return 1;
 	}
-	struct sway_workspace *workspace = lua_to_workspace(L, -1);
-	if (!workspace) {
+	// Instead of querying the node using lua_to_node(), as usual, we access
+	// the node by id directly, in case the workspace is being destroyed,
+	// because we still want to be able to return the name of a destroying
+	// workspace
+	struct sway_node *node = lua_isinteger(L, -1) ?
+		node_by_id(lua_tointeger(L, -1)) : NULL;
+	if (!node || node->type != N_WORKSPACE) {
 		lua_pushnil(L);
 		return 1;
 	}
-	lua_pushstring(L, workspace->name);
+	lua_pushstring(L, node->sway_workspace->name);
 	return 1;
 }
 
@@ -1705,6 +1738,7 @@ static int scroll_scratchpad_show(lua_State *L) {
 	}
 	root_scratchpad_show(container);
 	seat_consider_warp_to_focus(input_manager_current_seat());
+	lua_flush_events();
 	return 0;
 }
 
@@ -1719,6 +1753,7 @@ static int scroll_scratchpad_hide(lua_State *L) {
 	}
 	root_scratchpad_hide(container);
 	seat_consider_warp_to_focus(input_manager_current_seat());
+	lua_flush_events();
 	return 0;
 }
 
@@ -1921,6 +1956,32 @@ static int scroll_space_get_json(lua_State *L) {
 	return 1;
 }
 
+// The callbacks of an event, or NULL if there is no such event
+static list_t *event_callbacks(const char *event) {
+	const struct {
+		const char *event;
+		list_t *callbacks;
+	} events[] = {
+		{ "view_map", config->lua.cbs_view_map },
+		{ "view_unmap", config->lua.cbs_view_unmap },
+		{ "view_urgent", config->lua.cbs_view_urgent },
+		{ "view_focus", config->lua.cbs_view_focus },
+		{ "view_float", config->lua.cbs_view_float },
+		{ "workspace_create", config->lua.cbs_workspace_create },
+		{ "workspace_focus", config->lua.cbs_workspace_focus },
+		{ "ipc_view", config->lua.cbs_ipc_view },
+		{ "ipc_workspace", config->lua.cbs_ipc_workspace },
+		{ "jump_end", config->lua.cbs_jump_end },
+		{ "command_end", config->lua.cbs_command_end },
+	};
+	for (size_t i = 0; i < sizeof(events) / sizeof(events[0]); ++i) {
+		if (strcmp(event, events[i].event) == 0) {
+			return events[i].callbacks;
+		}
+	}
+	return NULL;
+}
+
 // local id = scroll.add_callback(event, on_create, data)
 static int scroll_add_callback(lua_State *L) {
 	int argc = lua_gettop(L);
@@ -1931,34 +1992,13 @@ static int scroll_add_callback(lua_State *L) {
 	struct sway_lua_closure *closure = malloc(sizeof(struct sway_lua_closure));
 	closure->cb_data = luaL_ref(L, LUA_REGISTRYINDEX);
 	closure->cb_function = luaL_ref(L, LUA_REGISTRYINDEX);
-	const char *event = luaL_checkstring(L, 1);
-	if (strcmp(event, "view_map") == 0) {
-		list_add(config->lua.cbs_view_map, closure);
-	} else if (strcmp(event, "view_unmap") == 0) {
-		list_add(config->lua.cbs_view_unmap, closure);
-	} else if (strcmp(event, "view_urgent") == 0) {
-		list_add(config->lua.cbs_view_urgent, closure);
-	} else if (strcmp(event, "view_focus") == 0) {
-		list_add(config->lua.cbs_view_focus, closure);
-	} else if (strcmp(event, "view_float") == 0) {
-		list_add(config->lua.cbs_view_float, closure);
-	} else if (strcmp(event, "workspace_create") == 0) {
-		list_add(config->lua.cbs_workspace_create, closure);
-	} else if (strcmp(event, "workspace_focus") == 0) {
-		list_add(config->lua.cbs_workspace_focus, closure);
-	} else if (strcmp(event, "ipc_view") == 0) {
-		list_add(config->lua.cbs_ipc_view, closure);
-	} else if (strcmp(event, "ipc_workspace") == 0) {
-		list_add(config->lua.cbs_ipc_workspace, closure);
-	} else if (strcmp(event, "jump_end") == 0) {
-		list_add(config->lua.cbs_jump_end, closure);
-	} else if (strcmp(event, "command_end") == 0) {
-		list_add(config->lua.cbs_command_end, closure);
-	} else {
+	list_t *callbacks = event_callbacks(luaL_checkstring(L, 1));
+	if (!callbacks) {
 		free(closure);
 		lua_pushnil(L);
 		return 1;
 	}
+	list_add(callbacks, closure);
 	lua_pushlightuserdata(L, closure);
 	return 1;
 }
@@ -2179,111 +2219,183 @@ int luaopen_scroll(lua_State *L) {
 	return 1;
 }
 
-void lua_execute_view_map_cbs(struct sway_view *view) {
-	for (int i = 0; i < config->lua.cbs_view_map->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_view_map->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, (view && view->container) ? &view->container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
+// Lua callbacks can run any command, and a command may change the tree and
+// commit transactions, freeing nodes that were destroyed. C callers may be
+// keeping pointers to nodes and expect the tree to stay as it was, so the
+// callbacks are queued until it is safe to execute them either by forcing
+// lua_flush_events(), or within the event loop when the compositor is not
+// running any operation.
+struct sway_lua_event {
+	const char *name;
+	int nnodes;
+	struct sway_node *nodes[2];	// referenced, NULL is nil
+	char *change;
+};
+
+// Events that the callbacks of a flush can cause
+#define LUA_EVENTS_MAX 256
+
+static list_t *pending_events = NULL;
+// Enabled while there are events waiting
+static struct wl_event_source *flush_source = NULL;
+
+static void arrange_after_callbacks(struct sway_node *node) {
+	struct sway_workspace *workspace = NULL;
+	if (node && node->type == N_WORKSPACE) {
+		workspace = node->sway_workspace;
+	} else if (node && node->type == N_CONTAINER) {
+		workspace = node->sway_container->pending.workspace;
 	}
+	if (workspace && !workspace->node.destroying) {
+		arrange_workspace(workspace);
+	}
+}
+
+// Commands and API functions run from a callback flush when they end
+static int flush_depth = 0;
+
+void lua_flush_earlier_events(void) {
+	if (flush_depth == 0) {
+		lua_flush_events();
+	}
+}
+
+void lua_flush_events(void) {
+	static int first = 0, budget = 0;
+	if (!pending_events) {
+		return;
+	}
+	const int begin = first;
+	if (flush_depth++ == 0) {
+		// Avoid infinite ping-pong on a script error
+		budget = pending_events->length + LUA_EVENTS_MAX;
+	}
+	for (int i = begin; i < pending_events->length; ++i) {
+		struct sway_lua_event *event = pending_events->items[i];
+		if (budget > 0) {
+			--budget;
+			first = pending_events->length;
+			lua_State *L = config->lua.state;
+			lua_checkstack(L, STACK_MIN);
+			for (int n = 0; n < event->nnodes; ++n) {
+				lua_push_node(L, event->nodes[n]);
+			}
+			if (event->change) {
+				lua_pushstring(L, event->change);
+			}
+			call_callbacks(L, event_callbacks(event->name),
+				event->nnodes + (event->change ? 1 : 0));
+			for (int n = 0; n < event->nnodes; ++n) {
+				arrange_after_callbacks(event->nodes[n]);
+			}
+		} else if (budget-- == 0) {
+			sway_log(SWAY_ERROR, "Lua callbacks keep causing events, "
+				"dropping them");
+		}
+		for (int n = 0; n < event->nnodes; ++n) {
+			if (event->nodes[n]) {
+				node_unref(event->nodes[n]);
+			}
+		}
+		free(event->change);
+		free(event);
+	}
+	pending_events->length = first = begin;
+	--flush_depth;
+}
+
+static int handle_flush(int fd, uint32_t mask, void *data) {
+	wl_event_source_fd_update(flush_source, 0);
+	lua_flush_events();
+	transaction_commit_dirty();
+	return 0;
+}
+
+static void queue_event(const char *name, int nnodes, struct sway_node *first,
+		struct sway_node *second, const char *change) {
+	if (event_callbacks(name)->length == 0) {
+		return;
+	}
+	struct sway_lua_event *event = calloc(1, sizeof(struct sway_lua_event));
+	if (!event) {
+		sway_log(SWAY_ERROR, "Unable to allocate a Lua event");
+		return;
+	}
+	event->name = name;
+	event->nnodes = nnodes;
+	event->nodes[0] = first;
+	event->nodes[1] = second;
+	for (int n = 0; n < nnodes; ++n) {
+		// Reference the nodes in case they are destroyed, to avoid freeing
+		// their memory
+		if (event->nodes[n]) {
+			node_ref(event->nodes[n]);
+		}
+	}
+	event->change = change ? strdup(change) : NULL;
+	if (!pending_events) {
+		pending_events = create_list();
+	}
+	list_add(pending_events, event);
+	if (!flush_source && server.wl_event_loop) {
+		const int fd = eventfd(1, EFD_CLOEXEC);
+		flush_source = wl_event_loop_add_fd(server.wl_event_loop, fd, 0,
+			handle_flush, NULL);
+		close(fd);
+	}
+	if (flush_source) {
+		wl_event_source_fd_update(flush_source, WL_EVENT_READABLE);
+	}
+}
+
+static struct sway_node *view_node(struct sway_view *view) {
+	return (view && view->container) ? &view->container->node : NULL;
+}
+
+void lua_execute_view_map_cbs(struct sway_view *view) {
+	queue_event("view_map", 1, view_node(view), NULL, NULL);
 }
 
 void lua_execute_view_unmap_cbs(struct sway_view *view) {
-	for (int i = 0; i < config->lua.cbs_view_unmap->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_view_unmap->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, (view && view->container) ? &view->container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("view_unmap", 1, view_node(view), NULL, NULL);
 }
 
 void lua_execute_view_urgent_cbs(struct sway_view *view) {
-	for (int i = 0; i < config->lua.cbs_view_urgent->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_view_urgent->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, (view && view->container) ? &view->container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("view_urgent", 1, view_node(view), NULL, NULL);
 }
 
 void lua_execute_view_focus_cbs(struct sway_view *view) {
-	// Lua callbacks
-	for (int i = 0; i < config->lua.cbs_view_focus->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_view_focus->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, (view && view->container) ? &view->container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("view_focus", 1, view_node(view), NULL, NULL);
 }
 
 void lua_execute_view_float_cbs(struct sway_view *view) {
-	for (int i = 0; i < config->lua.cbs_view_float->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_view_float->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, (view && view->container) ? &view->container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("view_float", 1, view_node(view), NULL, NULL);
 }
 
 void lua_execute_workspace_create_cbs(struct sway_workspace *workspace) {
-	for (int i = 0; i < config->lua.cbs_workspace_create->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_workspace_create->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, workspace ? &workspace->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("workspace_create", 1, workspace ? &workspace->node : NULL,
+		NULL, NULL);
 }
 
 void lua_execute_workspace_focus_cbs(struct sway_workspace *workspace) {
-	for (int i = 0; i < config->lua.cbs_workspace_focus->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_workspace_focus->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, workspace ? &workspace->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("workspace_focus", 1, workspace ? &workspace->node : NULL,
+		NULL, NULL);
 }
 
 void lua_execute_ipc_view_cbs(struct sway_view *view, const char *change) {
 	if (view) {
-		for (int i = 0; i < config->lua.cbs_ipc_view->length; ++i) {
-			struct sway_lua_closure *closure = config->lua.cbs_ipc_view->items[i];
-			lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-			lua_push_node(config->lua.state, view->container ? &view->container->node : NULL);
-			lua_pushstring(config->lua.state, change);
-			lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-			safe_pcall(config->lua.state, 3);
-		}
+		queue_event("ipc_view", 1, view_node(view), NULL, change);
 	}
 }
 
 void lua_execute_ipc_workspace_cbs(struct sway_workspace *old_ws,
 		struct sway_workspace *new_ws, const char *change) {
-	for (int i = 0; i < config->lua.cbs_ipc_workspace->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_ipc_workspace->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, old_ws ? &old_ws->node : NULL);
-		lua_push_node(config->lua.state, new_ws ? &new_ws->node : NULL);
-		lua_pushstring(config->lua.state, change);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 4);
-	}
+	queue_event("ipc_workspace", 2, old_ws ? &old_ws->node : NULL,
+		new_ws ? &new_ws->node : NULL, change);
 }
 
 void lua_execute_jump_end_cbs(struct sway_container *container) {
-	for (int i = 0; i < config->lua.cbs_jump_end->length; ++i) {
-		struct sway_lua_closure *closure = config->lua.cbs_jump_end->items[i];
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_function);
-		lua_push_node(config->lua.state, container ? &container->node : NULL);
-		lua_rawgeti(config->lua.state, LUA_REGISTRYINDEX, closure->cb_data);
-		safe_pcall(config->lua.state, 2);
-	}
+	queue_event("jump_end", 1, container ? &container->node : NULL, NULL, NULL);
 }
 
 static void execute_buffer(json_object *obj, const char *buf) {

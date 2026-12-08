@@ -699,7 +699,7 @@ struct sway_config {
 	struct xkb_state *keysym_translation_state;
 
 	// Context for command handlers
-	struct {
+	struct sway_handler_context {
 		struct input_config *input_config;
 		struct output_config *output_config;
 		struct seat_config *seat_config;
