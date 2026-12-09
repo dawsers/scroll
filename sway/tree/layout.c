@@ -1074,6 +1074,25 @@ static void position_new_container(struct sway_workspace *workspace,
 	}
 }
 
+// Initial width fraction for a new tiled window. If layout_default_width is 0,
+// use the size the client asked for
+static double layout_get_initial_width(struct sway_workspace *workspace,
+		struct sway_container *con) {
+	double width = layout_get_default_width(workspace);
+	if (width > 0.0) {
+		return width;
+	}
+	if (!con->view || con->view->natural_width <= 0 || workspace->width <= 0) {
+		return 0.5;
+	}
+	double extra = 2.0 * workspace->gaps_inner;
+	if (con->pending.border != B_NONE && con->pending.border != B_CSD) {
+		extra += 2.0 * con->pending.border_thickness;
+	}
+	width = (con->view->natural_width + extra) / workspace->width;
+	return fmax(0.1, fmin(1.0, width));
+}
+
 static void set_initial_width_fraction(struct sway_workspace *workspace,
 		struct sway_container *view, struct sway_container *ref,
 		list_t *containers,	double default_width) {
@@ -1225,7 +1244,7 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 	layout_workspace_box(workspace, &viewport);
 	// Set the container and view width/height
 	if (view->width_fraction <= 0.0) {
-		const double default_width = layout_get_default_width(workspace);
+		const double default_width = layout_get_initial_width(workspace, view);
 		if (layout == L_HORIZ) {
 			set_initial_width_fraction(workspace, view, active, workspace->tiling, default_width);
 		} else {
