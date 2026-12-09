@@ -1202,8 +1202,8 @@ void container_get_box(struct sway_container *container, struct wlr_box *box) {
 	box->height = container->pending.height;
 }
 
-static double min_abs(double a, double b) {
-	return fabs(a) < fabs(b) ? a : b;
+static double closest(double a, double b, double target) {
+	return fabs(a - target) < fabs(b - target) ? a : b;
 }
 
 static double snap_gaps(struct sway_container *container) {
@@ -1221,24 +1221,24 @@ static bool snap(double fx, double fy, double fw, double fh,
 		bool snap = false;
 		double amount = DBL_MAX;
 		double diff = cx - fx;
-		if (fabs(diff + *d) <= snap_gap) {
+		if (fabs(diff - *d) <= snap_gap) {
 			snap = true;
-			amount = min_abs(diff, amount);
+			amount = closest(diff, amount, *d);
 		}
 		diff += cw;
-		if (fabs(diff + *d) <= snap_gap) {
+		if (fabs(diff + gaps - *d) <= snap_gap) {
 			snap = true;
-			amount = min_abs(diff + gaps, amount);
+			amount = closest(diff + gaps, amount, *d);
 		}
 		diff = cx - (fx + fw);
-		if (fabs(diff + *d) <= snap_gap) {
+		if (fabs(diff - gaps - *d) <= snap_gap) {
 			snap = true;
-			amount = min_abs(diff - gaps, amount);
+			amount = closest(diff - gaps, amount, *d);
 		}
 		diff += cw;
-		if (fabs(diff + *d) <= snap_gap) {
+		if (fabs(diff - *d) <= snap_gap) {
 			snap = true;
-			amount = min_abs(diff, amount);
+			amount = closest(diff, amount, *d);
 		}
 		if (snap) {
 			*d = amount;
@@ -1269,20 +1269,20 @@ static void container_snap(struct sway_container *floater,
 	layout_transform_box_inv(&to, &box);
 
 	double d = x_amount;
-	if (snap(floater->pending.x, floater->pending.y,
+	if (snap(floater->pending.x, floater->pending.y + y_amount,
 			 floater->pending.width, floater->pending.height,
 			 box.x, box.y, box.width, box.height,
 			 &d, config->snap_window_gap, snap_gaps(container))) {
 		*snap_x = true;
-		*dx = min_abs(d, *dx);
+		*dx = closest(d, *dx, x_amount);
 	}
 	d = y_amount;
-	if (snap(floater->pending.y, floater->pending.x,
+	if (snap(floater->pending.y, floater->pending.x + x_amount,
 			 floater->pending.height, floater->pending.width,
 			 box.y, box.x, box.height, box.width,
 			 &d, config->snap_window_gap, snap_gaps(container))) {
 		*snap_y = true;
-		*dy = min_abs(d, *dy);
+		*dy = closest(d, *dy, y_amount);
 	}
 }
 
@@ -1303,18 +1303,18 @@ static void container_floating_snap(struct sway_container *floater,
 			}
 			const double wx = box.x, wy = box.y, ww = box.width, wh = box.height;
 			double d = *x_amount;
-			if (snap(floater->pending.x, floater->pending.y,
+			if (snap(floater->pending.x, floater->pending.y + *y_amount,
 					 floater->pending.width, floater->pending.height,
 					 wx, wy, ww, wh, &d, config->snap_workspace_gap, 0.0)) {
 				snap_x = true;
-				dx = min_abs(d, dx);
+				dx = closest(d, dx, *x_amount);
 			}
 			d = *y_amount;
-			if (snap(floater->pending.y, floater->pending.x,
+			if (snap(floater->pending.y, floater->pending.x + *x_amount,
 					 floater->pending.height, floater->pending.width,
 					 wy, wx, wh, ww, &d, config->snap_workspace_gap, 0.0)) {
 				snap_y = true;
-				dy = min_abs(d, dy);
+				dy = closest(d, dy, *y_amount);
 			}
 		}
 	}
@@ -1361,7 +1361,7 @@ void container_floating_translate(struct sway_container *con,
 	if (con->pending.children) {
 		for (int i = 0; i < con->pending.children->length; ++i) {
 			struct sway_container *child = con->pending.children->items[i];
-			container_floating_translate(child, x_amount, y_amount, snap);
+			container_floating_translate(child, x_amount, y_amount, false);
 		}
 	}
 

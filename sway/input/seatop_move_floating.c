@@ -28,7 +28,7 @@ static void finalize_move(struct sway_seat *seat) {
 	transaction_untrack_container(e->con);
 	// We "move" the container to its own location
 	// so it discovers its output again.
-	container_floating_move_to(e->con, e->con->pending.x, e->con->pending.y, true);
+	container_floating_move_to(e->con, e->con->pending.x, e->con->pending.y, false);
 	transaction_set_animation(ANIMATION_WINDOW_MOVE_FLOAT);
 	transaction_commit_dirty();
 
