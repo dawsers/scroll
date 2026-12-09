@@ -283,6 +283,8 @@ void floating_fix_coordinates(struct sway_container *con,
 
 void container_floating_resize_and_center(struct sway_container *con);
 
+void container_floating_resize_in_place(struct sway_container *con);
+
 void container_floating_set_default_size(struct sway_container *con);
 
 void container_set_resizing(struct sway_container *con, bool resizing);

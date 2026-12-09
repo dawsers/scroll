@@ -936,6 +936,25 @@ static void floating_workspace_box(struct sway_container *con, struct wlr_fbox *
 	layout_floating_box_from_global(con, box);
 }
 
+static void floating_centered_position(struct sway_container *con,
+		const struct wlr_box *output_box, double *x, double *y) {
+	const double width = con->view ? con->pending.content_width : con->pending.width;
+	const double height = con->view ? con->pending.content_height : con->pending.height;
+	struct wlr_fbox box;
+	floating_workspace_box(con, &box);
+	if (width > box.width || height > box.height) {
+		box = (struct wlr_fbox) {
+			output_box->x,
+			output_box->y,
+			output_box->width,
+			output_box->height
+		};
+		layout_floating_box_from_global(con, &box);
+	}
+	*x = box.x + (box.width - width) / 2;
+	*y = box.y + (box.height - height) / 2;
+}
+
 void container_floating_resize_and_center(struct sway_container *con) {
 	struct sway_workspace *ws = con->pending.workspace;
 	if (!ws) {
@@ -956,26 +975,14 @@ void container_floating_resize_and_center(struct sway_container *con) {
 	}
 
 	floating_natural_resize(con);
-	struct wlr_fbox vp, ovp = { ob.x, ob.y, ob.width, ob.height };
-	floating_workspace_box(con, &vp);
-	layout_floating_box_from_global(con, &ovp);
+	double x, y;
+	floating_centered_position(con, &ob, &x, &y);
 	if (!con->view) {
-		if (con->pending.width > vp.width || con->pending.height > vp.height) {
-			con->pending.x = ovp.x + (ovp.width - con->pending.width) / 2;
-			con->pending.y = ovp.y + (ovp.height - con->pending.height) / 2;
-		} else {
-			con->pending.x = vp.x + (vp.width - con->pending.width) / 2;
-			con->pending.y = vp.y + (vp.height - con->pending.height) / 2;
-		}
+		con->pending.x = x;
+		con->pending.y = y;
 	} else {
-		if (con->pending.content_width > vp.width
-				|| con->pending.content_height > vp.height) {
-			con->pending.content_x = ovp.x + (ovp.width - con->pending.content_width) / 2;
-			con->pending.content_y = ovp.y + (ovp.height - con->pending.content_height) / 2;
-		} else {
-			con->pending.content_x = vp.x + (vp.width - con->pending.content_width) / 2;
-			con->pending.content_y = vp.y + (vp.height - con->pending.content_height) / 2;
-		}
+		con->pending.content_x = x;
+		con->pending.content_y = y;
 
 		// If the view's border is B_NONE then these properties are ignored.
 		con->pending.border_top = con->pending.border_bottom = true;
@@ -983,6 +990,26 @@ void container_floating_resize_and_center(struct sway_container *con) {
 
 		container_set_geometry_from_content(con);
 	}
+}
+
+void container_floating_resize_in_place(struct sway_container *con) {
+	struct sway_workspace *ws = con->pending.workspace;
+	struct wlr_box ob = {0};
+	if (ws) {
+		wlr_output_layout_get_box(root->output_layout, ws->output->wlr_output, &ob);
+	}
+	if (!wlr_box_empty(&ob)) {
+		double x, y;
+		floating_centered_position(con, &ob, &x, &y);
+		const double dx = x - (con->view ? con->pending.content_x : con->pending.x);
+		const double dy = y - (con->view ? con->pending.content_y : con->pending.y);
+		if (fabs(dx) >= 1.0 || fabs(dy) >= 1.0) {
+			// It was moved from the center, don't center again
+			floating_natural_resize(con);
+			return;
+		}
+	}
+	container_floating_resize_and_center(con);
 }
 
 void container_floating_set_default_size(struct sway_container *con) {
