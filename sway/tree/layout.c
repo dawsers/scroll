@@ -52,7 +52,7 @@ enum wlr_direction layout_to_wlr_direction(enum sway_layout_direction dir) {
 
 double layout_get_default_width(struct sway_workspace *workspace) {
 	struct sway_output *output = workspace->output;
-	if (output && output->scroller_options.default_width > 0) {
+	if (output && output->scroller_options.default_width >= 0) {
 		return output->scroller_options.default_width;
 	}
 	return config->layout_default_width;
@@ -60,7 +60,7 @@ double layout_get_default_width(struct sway_workspace *workspace) {
 
 double layout_get_default_height(struct sway_workspace *workspace) {
 	struct sway_output *output = workspace->output;
-	if (output && output->scroller_options.default_height > 0) {
+	if (output && output->scroller_options.default_height >= 0) {
 		return output->scroller_options.default_height;
 	}
 	return config->layout_default_height;
@@ -1168,6 +1168,33 @@ static void set_initial_height_fraction(struct sway_workspace *workspace,
 	}
 }
 
+static double natural_width_fraction(struct sway_workspace *workspace,
+		struct sway_container *con) {
+	if (!con->view) {
+		return 0.5;
+	}
+	double width = view_surface_to_layout(con->view, con->view->natural_width);
+	if (con->pending.border == B_PIXEL || con->pending.border == B_NORMAL) {
+		width += 2 * con->pending.border_thickness;
+	}
+	return fmin((width + 2 * workspace->gaps_inner) / workspace->width, 1.0);
+}
+
+static double natural_height_fraction(struct sway_workspace *workspace,
+		struct sway_container *con) {
+	if (!con->view) {
+		return 0.5;
+	}
+	double height = view_surface_to_layout(con->view, con->view->natural_height);
+	if (con->pending.border == B_PIXEL || con->pending.border == B_NORMAL) {
+		height += 2 * con->pending.border_thickness;
+	}
+	if (con->pending.border == B_NORMAL) {
+		height += container_titlebar_height();
+	}
+	return fmin((height + 2 * workspace->gaps_inner) / workspace->height, 1.0);
+}
+
 // Detach a container from its parent to move it, and returns its parent so it
 // can be reaped later on.
 static struct sway_container *move_detach(struct sway_container *container) {
@@ -1284,7 +1311,10 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 	layout_workspace_box(workspace, &viewport);
 	// Set the container and view width/height
 	if (view->width_fraction <= 0.0) {
-		const double default_width = layout_get_default_width(workspace);
+		double default_width = layout_get_default_width(workspace);
+		if (default_width == 0.0) {
+			default_width = natural_width_fraction(workspace, view);
+		}
 		if (layout == L_HORIZ) {
 			set_initial_width_fraction(workspace, view, active, workspace->tiling, default_width);
 		} else {
@@ -1298,7 +1328,10 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 	}
 	parent->width_fraction = view->width_fraction;
 	if (view->height_fraction <= 0.0) {
-		const double default_height = layout_get_default_height(workspace);
+		double default_height = layout_get_default_height(workspace);
+		if (default_height == 0.0) {
+			default_height = natural_height_fraction(workspace, view);
+		}
 		if (layout == L_VERT) {
 			set_initial_height_fraction(workspace, view, active, workspace->tiling, default_height);
 		} else {

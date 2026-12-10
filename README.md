@@ -1763,10 +1763,12 @@ its layout/resizing/jump etc.
 The following options are supported globally and per output:
 
 `layout_default_width`: default is `0.5`. Set the default width for new
-columns ("horizontal" layout) or windows ("vertical" layouts).
+columns ("horizontal" layout) or windows ("vertical" layouts). `0` means use
+the natural width of the window.
 
 `layout_default_height`: default is `1.0`. Set the default height for new
-windows ("horizontal" layouts) or rows ("vertical" layouts).
+windows ("horizontal" layouts) or rows ("vertical" layouts). `0` means use
+the natural height of the window.
 
 `layout_widths`: it is an array of floating point values. The default
 is `[0.33333333, 0.5, 0.66666667, 1.0]`. These are the fractions `cycle_size`

@@ -1021,6 +1021,9 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 
 	struct sway_container *container = view->container;
 	view->container->current.alpha = 0.0f;
+	// We need the tiled border definition in case the user wants natural size fractions
+	view->container->pending.border = config->border;
+	view->container->pending.border_thickness = config->border_thickness;
 	layout_add_view(ws, target_sibling, container);
 	ipc_event_window(view->container, "new");
 
@@ -1050,8 +1053,6 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 		view->container->pending.border_thickness = config->floating_border_thickness;
 		container_set_floating(view->container, true);
 	} else {
-		view->container->pending.border = config->border;
-		view->container->pending.border_thickness = config->border_thickness;
 		if (view->container->pending.border == B_CSD) {
 			view_set_csd_from_server(view, true);
 		}

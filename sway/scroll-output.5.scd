@@ -237,11 +237,13 @@ must be separated by one space. For example:
 
 *output* <name> layout_default_height <number>
 	Overrides the default height for new windows ("horizontal" layouts) or rows
-	("vertical" layouts) for this output.
+	("vertical" layouts) for this output. _0_ means use the natural height of
+	the	window.
 
 *output* <name> layout_default_width <number>
 	Overrides the default width for new columns ("horizontal" layout) or windows
-	("vertical" layouts) on this output.
+	("vertical" layouts) on this output. _0_ means use the natural width of the
+	window.
 
 *output* <name> layout_heights <array of numbers>
 	Overrides the default fractions _cycle_size_ will use when resizing the height

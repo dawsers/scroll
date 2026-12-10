@@ -138,6 +138,8 @@ struct sway_output *output_create(struct wlr_output *wlr_output) {
 	wlr_output->data = output;
 	output->detected_subpixel = wlr_output->subpixel;
 	output->scale_filter = SCALE_FILTER_NEAREST;
+	output->scroller_options.default_width = -1;
+	output->scroller_options.default_height = -1;
 
 	wl_list_insert(&root->all_outputs, &output->link);
 

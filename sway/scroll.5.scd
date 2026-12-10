@@ -349,11 +349,13 @@ The following commands may only be used in the configuration file.
 
 *layout_default_height* <number>
 	Default is _1.0_. Sets the default height for new windows
-	("horizontal" layouts) or rows ("vertical" layouts).
+	("horizontal" layouts) or rows ("vertical" layouts). _0_ means use the
+	natural height of the window.
 
 *layout_default_width* <number>
 	Default is _0.5_. Sets the default width for new columns
-	("horizontal" layout) or windows ("vertical" layouts).
+	("horizontal" layout) or windows ("vertical" layouts). _0_ means use the
+	natural width of the window.
 
 *layout_heights* <array of numbers>
 	Default is _[0.33333333 0.5 0.66666667 1.0]_. These are the fractions
