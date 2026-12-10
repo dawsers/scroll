@@ -248,7 +248,7 @@ static void layer_surface_handle_get_popup(struct wl_client *client,
 	struct wlr_xdg_popup *popup =
 		wlr_xdg_popup_from_resource(popup_resource);
 
-	if (!parent) {
+	if (!parent || !popup) {
 		return;
 	}
 	if (popup->parent != NULL) {
