@@ -8,6 +8,7 @@
 #include "sway/input/seat.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/layout.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 
@@ -23,33 +24,23 @@ struct seatop_resize_tiling_event {
 	double min_height, max_height;
 };
 
-static void arrange_resized_container(struct sway_container *con) {
-	enum sway_container_layout layout = layout_get_type(con->pending.workspace);
-	struct sway_container *parent = con->pending.parent;
-	struct sway_workspace *workspace = parent->pending.workspace;
-	if (layout == L_HORIZ) {
-		parent->pending.width = con->pending.width;
-		parent->width_fraction = (parent->pending.width + 2.0 * workspace->gaps_inner) / workspace->width;
-		for (int i = 0; i < parent->pending.children->length; ++i) {
-			struct sway_container *child = parent->pending.children->items[i];
-			child->pending.width = parent->pending.width;
-			child->width_fraction = parent->width_fraction;
-		}
-		con->height_fraction = (con->pending.height + 2.0 * workspace->gaps_inner) / workspace->height;
-	} else {
-		parent->pending.height = con->pending.height;
-		parent->height_fraction = (parent->pending.height + 2.0 * workspace->gaps_inner) / workspace->height;
-		for (int i = 0; i < parent->pending.children->length; ++i) {
-			struct sway_container *child = parent->pending.children->items[i];
-			child->pending.height = parent->pending.height;
-			child->height_fraction = parent->height_fraction;
-		}
-		con->width_fraction = (con->pending.width + 2.0 * workspace->gaps_inner) / workspace->width;
+static void resize_to(struct sway_container *con, enum sway_layout_axis axis,
+		double size) {
+	struct sway_workspace *workspace = con->pending.workspace;
+	double total = 0.0;
+	if (layout_resize_get_fraction(con, axis, &total) >= 0.0 && total > 0.0) {
+		layout_resize_set_fraction(con, axis,
+			(size + 2.0 * workspace->gaps_inner) / total);
 	}
+}
+
+static void arrange_resized_container(struct sway_container *con) {
+	struct sway_workspace *workspace = con->pending.workspace;
 	if (layout_modifiers_get_fit(workspace) != FIT_NONE) {
 		arrange_workspace(workspace);
+	} else {
+		arrange_container(container_toplevel_ancestor(con));
 	}
-	arrange_container(parent);
 }
 
 static void handle_button(struct sway_seat *seat, uint32_t time_msec,
@@ -59,10 +50,11 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 
 	if (seat->cursor->pressed_button_count == 0) {
 		if (e->con) {
-			arrange_resized_container(e->con);
 			container_set_resizing(e->con, false);
-			arrange_workspace(e->con->pending.workspace);
-			layout_tiling_resize_callback(e->con);
+			if (e->con->pending.workspace) {
+				arrange_workspace(e->con->pending.workspace);
+				layout_tiling_resize_callback(e->con);
+			}
 		}
 		transaction_set_animation(ANIMATION_WINDOW_SIZE);
 		transaction_commit_dirty();
@@ -85,13 +77,16 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 		moved_y = round(moved_y / scale);
 	}
 
+	if (!e->con->pending.workspace) {
+		return;
+	}
 	if (e->edge_x) {
 		if (e->edge_x & WLR_EDGE_LEFT) {
 			amount_x = e->con_orig_width - moved_x;
 		} else if (e->edge_x & WLR_EDGE_RIGHT) {
 			amount_x = e->con_orig_width + moved_x;
 		}
-		e->con->pending.width = fmax(fmin(amount_x, e->max_width), e->min_width);
+		resize_to(e->con, AXIS_HORIZONTAL, fmax(fmin(amount_x, e->max_width), e->min_width));
 	}
 	if (e->edge_y) {
 		if (e->edge_y & WLR_EDGE_TOP) {
@@ -99,7 +94,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 		} else if (e->edge_y & WLR_EDGE_BOTTOM) {
 			amount_y = e->con_orig_height + moved_y;
 		}
-		e->con->pending.height = fmax(fmin(amount_y, e->max_height), e->min_height);
+		resize_to(e->con, AXIS_VERTICAL, fmax(fmin(amount_y, e->max_height), e->min_height));
 	}
 	arrange_resized_container(e->con);
 	transaction_set_animation(ANIMATION_DISABLED);
@@ -146,7 +141,7 @@ void seatop_begin_resize_tiling(struct sway_seat *seat,
 	}
 
 	view_get_constraints(e->con->view, &e->min_width, &e->max_width, &e->min_height, &e->max_height);
-	e->min_width = fmax(e->min_height, 1.0) + 2.0 * e->con->pending.border_thickness;
+	e->min_width = fmax(e->min_width, 1.0) + 2.0 * e->con->pending.border_thickness;
 	e->max_width += 2.0 * e->con->pending.border_thickness;
 	e->min_height = fmax(e->min_height, 1.0) + 2.0 * e->con->pending.border_thickness;
 	e->max_height += 2.0 * e->con->pending.border_thickness;

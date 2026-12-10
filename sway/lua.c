@@ -1328,6 +1328,18 @@ static int scroll_container_get_children(lua_State *L) {
 	return 1;
 }
 
+static void add_container_views(lua_State *L, struct sway_container *container,
+		int *count) {
+	if (container->view) {
+		lua_push_node(L, &container->node);
+		lua_rawseti(L, -2, ++*count);
+		return;
+	}
+	for (int i = 0; i < container->pending.children->length; ++i) {
+		add_container_views(L, container->pending.children->items[i], count);
+	}
+}
+
 static int scroll_container_get_views(lua_State *L) {
 	int argc = lua_gettop(L);
 	if (argc == 0) {
@@ -1335,23 +1347,11 @@ static int scroll_container_get_views(lua_State *L) {
 		return 1;
 	}
 	struct sway_container *container = lua_to_container(L, -1);
-	if (!container) {
-		lua_createtable(L, 0, 0);
-		return 1;
-	}
-	if (container->view) {
-		lua_createtable(L, 1, 0);
-		lua_push_node(L, &container->node);
-		lua_rawseti(L, -2, 1);
-	} else {
-		int len = container->pending.children->length;
-		lua_checkstack(L, len + STACK_MIN);
-		lua_createtable(L, len, 0);
-		for (int i = 0; i < len; ++i) {
-			struct sway_container *con = container->pending.children->items[i];
-			lua_push_node(L, con->view ? &con->node : NULL);
-			lua_rawseti(L, -2, i + 1);
-		}
+	lua_checkstack(L, STACK_MIN);
+	lua_createtable(L, 0, 0);
+	if (container) {
+		int count = 0;
+		add_container_views(L, container, &count);
 	}
 	return 1;
 }

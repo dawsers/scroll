@@ -46,6 +46,16 @@ void fit_children(list_t *children, enum sway_container_layout layout) {
 	}
 }
 
+// A toggle_sized child of a split gets the size of the toggle, keeping its
+// fractions, and its parent grows to contain it
+static bool size_toggled(struct sway_container *container) {
+	return layout_container_is_split(container->pending.parent) &&
+		(container->toggle_size.state == TOGGLE_STATE_TOGGLED ||
+		container->toggle_size.state == TOGGLE_STATE_TOGGLED_FORCED) &&
+		container->toggle_size.toggled_width_fraction > 0.0 &&
+		container->toggle_size.toggled_height_fraction > 0.0;
+}
+
 void fit_workspace(struct sway_workspace *workspace) {
 	const int ncons = workspace->tiling->length;
 	if (ncons == 0) {
@@ -107,16 +117,11 @@ static void apply_horiz_layout(list_t *children, struct wlr_box *box) {
 	// box has already applied outer and inner gaps
 	for (int i = 0; i < children->length; ++i) {
 		struct sway_container *child = children->items[i];
-		if (child->pending.fullscreen_layout == FULLSCREEN_ENABLED && ws) {
+		if (child->view && child->pending.fullscreen_layout == FULLSCREEN_ENABLED && ws) {
+			// The containers above grow to contain it, see arrange_container_grow()
 			struct wlr_box *area = workspace_get_output_area(ws);
-			const double w = area ? area->width : ws->output->width;
-			const double h = area ? area->height : ws->output->height;
-			child->pending.width = w;
-			child->pending.height = h;
-			if (parent) {
-				parent->pending.width = w;
-				parent->pending.height = h;
-			}
+			child->pending.width = area ? area->width : ws->output->width;
+			child->pending.height = area ? area->height : ws->output->height;
 			continue;
 		}
 		child->pending.width = child->width_fraction * box->width - 2 * inner_gap;
@@ -147,16 +152,11 @@ static void apply_vert_layout(list_t *children, struct wlr_box *box) {
 	// box has already applied outer and inner gaps
 	for (int i = 0; i < children->length; ++i) {
 		struct sway_container *child = children->items[i];
-		if (child->pending.fullscreen_layout == FULLSCREEN_ENABLED && ws) {
+		if (child->view && child->pending.fullscreen_layout == FULLSCREEN_ENABLED && ws) {
+			// The containers above grow to contain it, see arrange_container_grow()
 			struct wlr_box *area = workspace_get_output_area(ws);
-			const double w = area ? area->width : ws->output->width;
-			const double h = area ? area->height : ws->output->height;
-			child->pending.width = w;
-			child->pending.height = h;
-			if (parent) {
-				parent->pending.width = w;
-				parent->pending.height = h;
-			}
+			child->pending.width = area ? area->width : ws->output->width;
+			child->pending.height = area ? area->height : ws->output->height;
 			continue;
 		}
 		child->pending.height = child->height_fraction * box->height - 2 * inner_gap;
@@ -164,6 +164,53 @@ static void apply_vert_layout(list_t *children, struct wlr_box *box) {
 			child->pending.width = width * box->width - 2 * inner_gap;
 		} else {
 			child->pending.width = child->width_fraction * box->width - 2 * inner_gap;
+		}
+	}
+}
+
+static void apply_split_layout(struct sway_container *parent, struct wlr_box *box) {
+	list_t *children = parent->pending.children;
+	struct sway_workspace *ws = parent->pending.workspace;
+	const bool horizontal = parent->pending.layout == L_HORIZ;
+	const double gaps = 2.0 * ws->gaps_inner;
+	const double along = horizontal ? parent->pending.width : parent->pending.height;
+	const double across = horizontal ? parent->pending.height : parent->pending.width;
+	const bool base = layout_container_is_split(parent->pending.parent);
+	const double width_fraction = base ? parent->width_fraction :
+		(parent->pending.width + gaps) / box->width;
+	const double height_fraction = base ? parent->height_fraction :
+		(parent->pending.height + gaps) / box->height;
+	double total = 0.0;
+	int set = 0;
+	for (int i = 0; i < children->length; ++i) {
+		struct sway_container *child = children->items[i];
+		const double fraction = horizontal ? child->width_fraction : child->height_fraction;
+		if (fraction > 0.0) {
+			total += fraction;
+			++set;
+		}
+	}
+	const double equal = set > 0 ? total / set : 1.0;
+	total += equal * (children->length - set);
+	for (int i = 0; i < children->length; ++i) {
+		struct sway_container *child = children->items[i];
+		const double fraction = horizontal ? child->width_fraction : child->height_fraction;
+		const double share = (fraction > 0.0 ? fraction : equal) / total;
+		const double size = fmax(1.0, share * (along + gaps) - gaps);
+		child->pending.width = horizontal ? size : across;
+		child->pending.height = horizontal ? across : size;
+		child->width_fraction = (horizontal ? share : 1.0) * width_fraction;
+		child->height_fraction = (horizontal ? 1.0 : share) * height_fraction;
+		if (child->view && child->pending.fullscreen_layout == FULLSCREEN_ENABLED) {
+			// The containers above grow to contain it, see arrange_container_grow()
+			struct wlr_box *area = workspace_get_output_area(ws);
+			child->pending.width = area ? area->width : ws->output->width;
+			child->pending.height = area ? area->height : ws->output->height;
+		} else if (size_toggled(child)) {
+			child->pending.width = child->toggle_size.toggled_width_fraction *
+				box->width - gaps;
+			child->pending.height = child->toggle_size.toggled_height_fraction *
+				box->height - gaps;
 		}
 	}
 }
@@ -178,17 +225,21 @@ static void arrange_floating(list_t *floating) {
 }
 
 static void arrange_children(list_t *children,
-		enum sway_container_layout layout, struct wlr_box *parent) {
+		enum sway_container_layout layout, struct wlr_box *box) {
 	// Calculate x, y, width and height of children
-	switch (layout) {
+	struct sway_container *parent = children->length == 0 ? NULL :
+		((struct sway_container *)children->items[0])->pending.parent;
+	if (layout_container_is_split(parent)) {
+		apply_split_layout(parent, box);
+	} else switch (layout) {
 	case L_HORIZ:
-		apply_horiz_layout(children, parent);
+		apply_horiz_layout(children, box);
 		break;
 	case L_VERT:
-		apply_vert_layout(children, parent);
+		apply_vert_layout(children, box);
 		break;
 	case L_NONE:
-		apply_horiz_layout(children, parent);
+		apply_horiz_layout(children, box);
 		break;
 	}
 
@@ -615,6 +666,62 @@ static enum sway_layout_align_axis layout_alignment_axis(struct sway_workspace *
 		axis : ALIGN_AXIS_NONE;
 }
 
+// Split containers may grow beyond their content to contain a child with
+// forced size (toggle_size, fullscreen layout, etc.). So those containers
+// need to scroll to show the focused child. Returns the container to show,
+// and in `offset` its position from the origin of `container`
+static struct sway_container *scroll_target(struct sway_container *container,
+		bool horizontal, int gaps, double *offset) {
+	*offset = 0.0;
+	struct sway_container *target = container;
+	while (!target->view && (horizontal ?
+			target->pending.width > target->base_width + 0.5 :
+			target->pending.height > target->base_height + 0.5)) {
+		list_t *children = target->pending.children;
+		struct sway_container *child = target->pending.focused_inactive_child;
+		const int index = child ? list_find(children, child) : -1;
+		const bool along = (target->pending.layout == L_HORIZ) == horizontal;
+		if (index < 0) {
+			break;
+		}
+		if (along) {
+			for (int i = 0; i < index; ++i) {
+				struct sway_container *con = children->items[i];
+				*offset += (horizontal ? con->pending.width : con->pending.height) +
+					2 * gaps;
+			}
+		}
+		target = child;
+	}
+	return target;
+}
+
+// Return the position of a `target` returned by `scroll_target()`
+static double scroll_target_position(struct sway_workspace *workspace,
+		const struct wlr_fbox *vp, enum sway_container_layout layout,
+		struct sway_container *target, double position, int gaps) {
+	const bool horizontal = layout == L_HORIZ;
+	if (target->view && target->pending.fullscreen_layout == FULLSCREEN_ENABLED &&
+			!layout_scale_enabled(workspace)) {
+		struct wlr_box *area = workspace_get_output_area(workspace);
+		return horizontal ? (area ? area->x : workspace->output->lx) :
+			(area ? area->y : workspace->output->ly);
+	}
+	const double size = horizontal ? target->pending.width : target->pending.height;
+	const double start = horizontal ? vp->x : vp->y;
+	const double length = horizontal ? vp->width : vp->height;
+	if (horizontal ? layout_modifiers_get_center_horizontal(workspace) :
+			layout_modifiers_get_center_vertical(workspace)) {
+		return start + 0.5 * (length - size);
+	}
+	const double first = start + gaps;
+	const double last = start + length - size - gaps;
+	if (last < first) {
+		return first;
+	}
+	return fmin(fmax(position, first), last);
+}
+
 static void arrange_children_positions(struct sway_workspace *workspace,
 		enum sway_container_layout layout, list_t *children,
 		struct sway_container *active, int gaps) {
@@ -660,12 +767,21 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 	}
 
 	double offset;
-	if (layout_modifiers_get_reorder(workspace) == REORDER_LAZY || jumping) {
+	struct sway_container *parent = active->pending.parent;
+	if (layout_container_is_split(parent)) {
+		active_idx = jumping ? active_idx : 0;
+		offset = layout == L_HORIZ ? parent->pending.x : parent->pending.y;
+	} else if (layout_modifiers_get_reorder(workspace) == REORDER_LAZY || jumping) {
 		offset = layout == L_HORIZ ? active->pending.x : active->pending.y;
 	} else {
 		uint32_t aligned = layout_alignment_axis(workspace, active, workspace_layout, layout);
+		double inner = 0.0;
+		struct sway_container *target = scroll_target(active, layout == L_HORIZ, gaps, &inner);
 		if (aligned != ALIGN_AXIS_NONE) {
 			offset = aligned == ALIGN_AXIS_H ? active->pending.x : active->pending.y;
+		} else if (target != active) {
+			const double position = (layout == L_HORIZ ? active->pending.x : active->pending.y) + inner;
+			offset = scroll_target_position(workspace, &viewport, layout, target, position, gaps) - inner;
 		} else if (active->pending.fullscreen_layout == FULLSCREEN_ENABLED && !layout_scale_enabled(workspace)) {
 			struct wlr_box *area = workspace_get_output_area(workspace);
 			offset = layout == L_HORIZ ?
@@ -692,7 +808,6 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
-			struct sway_container *parent = child->pending.parent;
 			child->pending.y = off;
 			if (parent) {
 				child->pending.x = parent->pending.x;
@@ -708,7 +823,6 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
-			struct sway_container *parent = child->pending.parent;
 			off -= child->pending.height + 2 * gaps;
 			child->pending.y = off;
 			if (parent) {
@@ -725,7 +839,6 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
-			struct sway_container *parent = child->pending.parent;
 			child->pending.x = off;
 			if (parent) {
 				child->pending.y = parent->pending.y;
@@ -741,7 +854,6 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
-			struct sway_container *parent = child->pending.parent;
 			off -= child->pending.width + 2 * gaps;
 			child->pending.x = off;
 			if (parent) {
@@ -840,6 +952,39 @@ static void arrange_workspace_positions(struct sway_workspace *workspace) {
 	}
 }
 
+// A split container may have children bigger than itself (toggle_size or
+// windows in full screen layout mode). So it grows to contain them, storing
+// its old size in `base`
+static void arrange_container_grow(struct sway_container *container) {
+	container->base_width = container->pending.width;
+	container->base_height = container->pending.height;
+	list_t *children = container->pending.children;
+	const int gaps = container->pending.workspace->gaps_inner;
+	const bool split = layout_container_is_split(container);
+	const bool horizontal = container->pending.layout == L_HORIZ;
+	double width = 0.0, height = 0.0;
+	for (int i = 0; i < children->length; ++i) {
+		struct sway_container *child = children->items[i];
+		if (split && horizontal) {
+			width += child->pending.width + (i > 0 ? 2 * gaps : 0);
+			height = fmax(height, child->pending.height);
+		} else if (split) {
+			height += child->pending.height + (i > 0 ? 2 * gaps : 0);
+			width = fmax(width, child->pending.width);
+		} else if (horizontal) {
+			height = fmax(height, child->pending.height);
+		} else {
+			width = fmax(width, child->pending.width);
+		}
+	}
+	if (width > container->pending.width + 0.5) {
+		container->pending.width = width;
+	}
+	if (height > container->pending.height + 0.5) {
+		container->pending.height = height;
+	}
+}
+
 static void arrange_container_sizes(struct sway_container *container) {
 	if (container->view) {
 		view_autoconfigure(container->view);
@@ -857,11 +1002,12 @@ static void arrange_container_sizes(struct sway_container *container) {
 	box.y = container->pending.y;
 
 	enum sway_layout_fit fit = layout_modifiers_get_fit(container->pending.workspace);
-	if (fit != FIT_NONE) {
+	if (fit != FIT_NONE && !layout_container_is_split(container)) {
 		fit_container(container);
 	}
 
 	arrange_children(container->pending.children, container->pending.layout, &box);
+	arrange_container_grow(container);
 	node_set_dirty(&container->node);
 }
 
@@ -869,10 +1015,20 @@ void arrange_container(struct sway_container *container) {
 	if (config->reloading) {
 		return;
 	}
+	struct sway_workspace *workspace = container->pending.workspace;
+	if (!container->view && workspace && !container_is_floating_or_child(container) &&
+			!container_is_fullscreen_or_child(container)) {
+		// The top level container may grow to contain children with forced sizes,
+		// so re-arrange it again from its given size
+		container = container_toplevel_ancestor(container);
+		struct wlr_box box;
+		workspace_get_box(workspace, &box);
+		container->pending.width = container->width_fraction * box.width - 2 * workspace->gaps_inner;
+		container->pending.height = container->height_fraction * box.height - 2 * workspace->gaps_inner;
+	}
 	arrange_container_sizes(container);
 
 	// The size of a tiling container moves the ones next to it
-	struct sway_workspace *workspace = container->pending.workspace;
 	if (workspace && !container_is_floating_or_child(container)) {
 		arrange_workspace_positions(workspace);
 	}

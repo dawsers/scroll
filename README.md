@@ -42,6 +42,10 @@ supports some added features:
 * `fitfraction` and `fitsplit` modes where tiled windows are constrained to the
   viewport, working in a similar way to classic tiled window managers.
 
+* [Split containerss](#splits) like in *sway*. `split h|v` splits a container.
+  You can use split containers inside the scrolling workspace, or treat the
+  whole workspace like one split container, as *sway* does.
+
 * Several full screen modes: `workspace`, `global`, `application` and `layout`.
 
 * Trails and trailmarks: you can define sets of anonymous marks and jump to any
@@ -997,6 +1001,9 @@ on screen while the viewport pans.
 Focus also supports `beginning` and `end`. Those arguments move you to the end
 or beginning of a column/row depending on the current mode.
 
+`focus parent` and `focus child` move the focus up and down the hierarchy of a
+container (see [Splits](#splits)). Commands like `move`, `resize` or `split`,
+act on the focused container.
 
 ### Window Movement
 
@@ -1030,11 +1037,11 @@ Hold the `floating_modifier` and the left button, or grab their title bar.
 A drag always begins with the window under the pointer. While you are dragging,
 if you want to move its parent container instead:
 
-* Scroll the mouse wheel up to select the column, and down to go back to the
-  window.
+* Scroll the mouse wheel up to select the parent container, and down to go back
+  to the window, level by level.
 * Click the other mouse button (the right one, unless you use
-  `floating_modifier ... inverse`) to select the column, and again to go back
-  to the window.
+  `floating_modifier ... inverse`) to cycle through the window and its parent
+  containers.
 * Use the `tiling_drag_level parent|child|cycle|<level>` command from a key
   binding. This works for touchpads and other devices with no wheel.
 
@@ -1046,6 +1053,37 @@ bindsym $mod+Ctrl+bracketright tiling_drag_level child
 The current selection is highlighted with the `client.selected` color, and the
 drop indicator shows the destination.
 
+Drop the container in the middle of a window to swap them, close to the edge
+to move it there, or in the area between the edge and the center to
+[split](#splits) the destination container and insert it there.
+
+### Splits
+
+The `split` command allows you to split containers manually like in *sway* or
+*i3*. You can use split containers within the scrolling layout.
+
+``` config
+split h|horizontal|v|vertical|t|toggle|n|none
+```
+
+* `split v` or `split h` divide the space of the focused window vertically or
+  horizontally. Splits can contain other splits, to any depth.
+
+* `split t` splits with the opposite layout of the parent.
+
+* `split none` undoes a split when there is only one child.
+
+`focus parent` and `focus child` navigate the containers. `set_size`,
+`cycle_size` and `resize` resize windows within their split. `toggle_size`
+can still make a window bigger than its split, though.
+
+``` config
+bindsym $mod+v split v
+bindsym $mod+Shift+v split h
+bindsym $mod+Ctrl+v split none
+bindsym $mod+u focus parent
+bindsym $mod+Shift+u focus child
+```
 
 ### Resizing
 
@@ -2343,8 +2381,9 @@ They share most commands and configuration syntax, but *scroll* only supports a
 scrolling layout similar to [PaperWM](https://github.com/paperwm/PaperWM),
 [niri](https://github.com/YaLTeR/niri) or [hyprscroller](https://github.com/dawsers/hyprscroller).
 
-*scroll* removes all the original *sway*/*i3* layouts, but adds many new
-features, among them:
+*scroll* removes all the original *sway*/*i3* layouts, but still allows
+[splits](#splits), so you can merge scrolling and manual tiling containers. It
+also adds many new features, among them:
 
 * Animations: *scroll* supports very customizable animations.
 
@@ -2369,10 +2408,6 @@ features, among them:
 
 * `fitfraction` and `fitsplit` modes where tiled windows are constrained to the
   viewport, working in a similar way to classic tiled window managers.
-
-
-https://github.com/user-attachments/assets/335d4f53-e2e2-4b39-adc2-1de2aefbae6e
-
 
 * Several full screen modes: `workspace`, `global`, `application` and `layout`.
 

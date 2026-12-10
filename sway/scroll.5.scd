@@ -1107,6 +1107,17 @@ set|plus|minus|toggle <amount>
 
 	_delete_ deletes the space with _name_ if there is any.
 
+*split* h|horizontal|v|vertical|t|toggle|n|none
+	Splits the focused container like in _sway_: it is wrapped by a new split
+	container with a horizontal (_h_) or vertical (_v_) layout, which takes its
+	place and size. _t_ splits it with the opposite layout of its parent.
+
+	_none_ undoes a split If the focused container is the only child of its
+	parent, the parent is replaced by the container.
+
+	*resize*, *set_size* and *cycle_size* resize containers within their
+	split but *toggle_size* can make them bigger while toggled.
+
 *sticky* enable|disable|toggle
 	"Sticks" a floating window to the current output so that it shows up on all
 	workspaces.
@@ -2544,11 +2555,13 @@ local process_data = scroll.exec_process("kitty")
 
 *container_get_width_fraction(container)*
 	Returns the value for the container's width fraction. This value is used
-	to compute the width of the container.
+	to compute the width of the container. It is relative to the width of the
+	workspace.
 
 *container_get_height_fraction(container)*
 	Returns the value for the container's height fraction. This value is used
-	to compute the height of the container.
+	to compute the height of the container. It is relative to the height of the
+	workspace.
 
 *container_get_width(container)*
 	Returns a floating point value with the _container_'s width in pixels.
@@ -2611,8 +2624,8 @@ local process_data = scroll.exec_process("kitty")
 
 *container_get_children(container)*
 	Returns an array with all the children containers of _container_, if any.
-	Only top level containers have children. Only bottom level containers have
-	views.
+	Only container that are not views have children. Only containers without
+	children have views.
 
 *container_get_views(container)*
 	Returns an array with all the views inside the _container_.

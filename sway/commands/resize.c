@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <float.h>
 #include <limits.h>
 #include <math.h>
 #include <stdbool.h>
@@ -113,169 +114,67 @@ static struct cmd_results *resize_adjust_floating(uint32_t axis,
 /**
  * Implement `resize <grow|shrink>` for a tiled container.
  */
-static struct cmd_results *resize_adjust_tiled(uint32_t axis,
-		struct movement_amount *amount) {
-	struct sway_container *current = container_get_active_container(config->handler_context.container);
-	double min_width, max_width, min_height, max_height;
-	view_get_constraints(current->view, &min_width, &max_width, &min_height, &max_height);
-	min_width += 2.0 * current->pending.border_thickness;
-	max_width += 2.0 * current->pending.border_thickness;
-	min_height += 2.0 * current->pending.border_thickness;
-	max_height += 2.0 * current->pending.border_thickness;
-	enum sway_container_layout layout = layout_get_type(config->handler_context.workspace);
-	bool horizontal = axis & AXIS_HORIZONTAL;
-	if ((layout == L_HORIZ && horizontal) || (layout == L_VERT && !horizontal)) {
-		if (current->pending.parent) {
-			// Choose parent if not at workspace level yet
-			current = current->pending.parent;
-		}
-	}
-
+static struct cmd_results *resize_adjust_tiled(struct sway_container *current,
+		uint32_t axis, struct movement_amount *amount) {
 	if (container_is_scratchpad_hidden_or_child(current)) {
 		return cmd_results_new(CMD_FAILURE, "Cannot resize a hidden scratchpad container");
+	}
+	struct sway_workspace *workspace = current->pending.workspace;
+	if (!workspace) {
+		return cmd_results_new(CMD_FAILURE, "Cannot resize a container with no workspace");
+	}
+	const bool horizontal = axis & AXIS_HORIZONTAL;
+	const enum sway_layout_axis cell_axis = horizontal ? AXIS_HORIZONTAL : AXIS_VERTICAL;
+	const double gaps = 2.0 * workspace->gaps_inner;
+	double total = 0.0;
+	const double fraction = layout_resize_get_fraction(current, cell_axis, &total);
+	if (fraction < 0.0) {
+		return cmd_results_new(CMD_INVALID, "Cannot resize the container in that direction");
+	}
+	if (total <= 0.0) {
+		return cmd_results_new(CMD_FAILURE, "Cannot resize in an empty workspace");
+	}
+	// The size limits of the window, if there is one
+	double min_size = 0.0, max_size = DBL_MAX;
+	if (current->view) {
+		double min_width, max_width, min_height, max_height;
+		view_get_constraints(current->view, &min_width, &max_width, &min_height, &max_height);
+		min_size = (horizontal ? min_width : min_height) + 2.0 * current->pending.border_thickness;
+		max_size = (horizontal ? max_width : max_height) + 2.0 * current->pending.border_thickness;
 	}
 
 	if (amount->unit == MOVEMENT_UNIT_DEFAULT) {
 		amount->unit = MOVEMENT_UNIT_PPT;
 	}
-	bool fail = true;
-	struct sway_workspace *workspace = current->pending.workspace;
-	int gaps = 2 * workspace->gaps_inner;
+	const double size = fraction * total - gaps;
+	double new_size;
+	bool same;
 	if (amount->unit == MOVEMENT_UNIT_PPT) {
-		float pct = amount->amount / 100.0f;
-		if (horizontal) {
-			double new_width = current->width_fraction + pct;
-			new_width = fmin(fmax(new_width, 0.05), 1.0);
-			double width = workspace->width * new_width - gaps;
-			if (width < min_width) {
-				if (pct > 0.0f) {
-					fail = false;
-				}
-				width = min_width;
-			} else if (width > max_width) {
-				if (pct < 0.0) {
-					fail = false;
-				}
-				width = max_width;
-			} else if (new_width == current->width_fraction) {
-				fail = true;
-			} else {
-				fail = false;
-			}
-			current->width_fraction = new_width;
-			current->pending.width = width;
-			if (layout == L_HORIZ) {
-				// If it has children, propagate its width_fraction, overwriting whatever they had
-				for (int i = 0; i < current->pending.children->length; ++i) {
-					struct sway_container *con = current->pending.children->items[i];
-					con->width_fraction = current->width_fraction;
-					con->pending.width = workspace->width * con->width_fraction - gaps;
-				}
-			}
-		} else {
-			double new_height = current->height_fraction + pct;
-			new_height = fmin(fmax(new_height, 0.05), 1.0);
-			double height = workspace->height * new_height - gaps;
-			if (height < min_height) {
-				if (pct > 0.0f) {
-					fail = false;
-				}
-				height = min_height;
-			} else if (height > max_height) {
-				if (pct < 0.0) {
-					fail = false;
-				}
-				height = max_height;
-			} else if (new_height == current->height_fraction) {
-				fail = true;
-			} else {
-				fail = false;
-			}
-			current->height_fraction = new_height;
-			current->pending.height = height;
-			if (layout == L_VERT) {
-				// If it has children, propagate its height_fraction, overwriting whatever they had
-				for (int i = 0; i < current->pending.children->length; ++i) {
-					struct sway_container *con = current->pending.children->items[i];
-					con->height_fraction = current->height_fraction;
-					con->pending.height = workspace->height * con->height_fraction - gaps;
-				}
-			}
-		}
+		const double new_fraction = fmin(fmax(fraction + amount->amount / 100.0, 0.05), 1.0);
+		new_size = new_fraction * total - gaps;
+		same = new_fraction == fraction;
 	} else {
-		if (horizontal) {
-			double new_width = current->pending.width + amount->amount;
-			new_width = fmin(fmax(new_width, MIN_SANE_W + gaps), workspace->width - gaps);
-			if (new_width < min_width) {
-				if (amount->amount >= 0) {
-					fail = false;
-				}
-				new_width = min_width;
-			} else if (new_width > max_width) {
-				if (amount->amount <= 0) {
-					fail = false;
-				}
-				new_width = max_width;
-			} else if (round(new_width) == round(current->pending.width)) {
-				fail = true;
-			} else {
-				fail = false;
-			}
-			current->pending.width = new_width;
-			current->width_fraction = (current->pending.width + gaps) / workspace->width;
-			if (layout == L_HORIZ) {
-				// If it has children, propagate its width, overwriting whatever they had
-				for (int i = 0; i < current->pending.children->length; ++i) {
-					struct sway_container *con = current->pending.children->items[i];
-					con->pending.width = current->pending.width;
-					con->width_fraction = current->width_fraction;
-				}
-			}
-		} else {
-			double new_height = current->pending.height + amount->amount;
-			new_height = fmin(fmax(new_height, MIN_SANE_H + gaps), workspace->height - gaps);
-			if (new_height < min_height) {
-				if (amount->amount >= 0) {
-					fail = false;
-				}
-				new_height = min_height;
-			} else if (new_height > max_height) {
-				if (amount->amount <= 0) {
-					fail = false;
-				}
-				new_height = max_height;
-			} else if (round(new_height) == round(current->pending.height)) {
-				fail = true;
-			} else {
-				fail = false;
-			}
-			current->pending.height = new_height;
-			current->height_fraction = (current->pending.height + gaps) / workspace->height;
-			if (layout == L_VERT) {
-				// If it has children, propagate its height_fraction, overwriting whatever they had
-				for (int i = 0; i < current->pending.children->length; ++i) {
-					struct sway_container *con = current->pending.children->items[i];
-					con->pending.height = current->pending.height;
-					con->height_fraction = current->height_fraction;
-				}
-			}
-		}
+		const double min_sane = horizontal ? MIN_SANE_W : MIN_SANE_H;
+		new_size = fmin(fmax(size + amount->amount, min_sane + gaps), total - gaps);
+		same = round(new_size) == round(size);
 	}
-	if (fail) {
+	bool fail;
+	if (new_size < min_size) {
+		fail = amount->amount <= 0;
+	} else if (new_size > max_size) {
+		fail = amount->amount >= 0;
+	} else {
+		fail = same;
+	}
+	if (fail || !layout_resize_set_fraction(current, cell_axis,
+			(new_size + gaps) / total)) {
 		return cmd_results_new(CMD_INVALID, "Cannot resize any further");
 	}
 
 	// Use the dummy anim_disabled curve to prevent a user keeping the bound key
 	// pressed from spamming the animation system tens of times per second.
 	transaction_set_animation(ANIMATION_DISABLED);
-
-	if (current->pending.parent) {
-		arrange_container(current->pending.parent);
-	} else {
-		arrange_workspace(current->pending.workspace);
-	}
-
-	layout_tiling_resize_callback(current);
+	arrange_workspace(workspace);
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
@@ -289,97 +188,55 @@ static struct cmd_results *resize_set_tiled(struct sway_container *container,
 	if (container_is_scratchpad_hidden_or_child(container)) {
 		return cmd_results_new(CMD_FAILURE, "Cannot resize a hidden scratchpad container");
 	}
-
 	struct sway_workspace *workspace = container->pending.workspace;
-	enum sway_container_layout layout = layout_get_type(workspace);
-
-	bool fail = true;
-	int gaps = 2 * workspace->gaps_inner;
-	if (width->amount) {
-		struct sway_container *con = container;
-		if (layout == L_HORIZ && con->pending.parent) {
-			con = con->pending.parent;
-		}
-		if (width->unit == MOVEMENT_UNIT_PPT ||
-				width->unit == MOVEMENT_UNIT_DEFAULT) {
-			if (width->amount <= 100 && width->amount >= 5) {
-				fail = false;
-				con->width_fraction = width->amount / 100.0;
-				con->pending.width = workspace->width * con->width_fraction - gaps;
-				// If it has children, propagate its width, overwriting whatever they had
-				if (con->pending.children) {
-					for (int i = 0; i < con->pending.children->length; ++i) {
-						struct sway_container *child = con->pending.children->items[i];
-						child->width_fraction = con->width_fraction;
-						child->pending.width = workspace->width * child->width_fraction - gaps;
-					}
-				}
-			}
-		} else {
-			if (width->amount <= workspace->width - gaps && width->amount >= MIN_SANE_W + gaps) {
-				fail = false;
-				con->pending.width = width->amount;
-				con->width_fraction = (con->pending.width + gaps) / workspace->width;
-				// If it has children, propagate its width, overwriting whatever they had
-				if (con->pending.children) {
-					for (int i = 0; i < con->pending.children->length; ++i) {
-						struct sway_container *child = con->pending.children->items[i];
-						child->pending.width = width->amount;
-						child->width_fraction = con->width_fraction;
-					}
-				}
-			}
-		}
+	if (!workspace || workspace->width <= 0.0 || workspace->height <= 0.0) {
+		return cmd_results_new(CMD_FAILURE, "Cannot resize a container with no workspace");
 	}
-	if (height->amount) {
-		struct sway_container *con = container;
-		if (layout == L_VERT && con->pending.parent) {
-			con = con->pending.parent;
+
+	struct {
+		struct movement_amount *amount;
+		enum sway_layout_axis axis;
+		double min_sane;
+	} sizes[] = {
+		{ width, AXIS_HORIZONTAL, MIN_SANE_W },
+		{ height, AXIS_VERTICAL, MIN_SANE_H },
+	};
+	const double gaps = 2.0 * workspace->gaps_inner;
+	bool fail = true, blocked = false;
+	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+		struct movement_amount *amount = sizes[i].amount;
+		if (!amount->amount) {
+			continue;
 		}
-		if (height->unit == MOVEMENT_UNIT_PPT ||
-				height->unit == MOVEMENT_UNIT_DEFAULT) {
-			if (height->amount <= 100 && height->amount >= 5) {
-				fail = false;
-				con->height_fraction = height->amount / 100.0;
-				con->pending.height = con->pending.workspace->height * con->height_fraction - gaps;
-				// If it has children, propagate its height, overwriting whatever they had
-				if (con->pending.children) {
-					for (int i = 0; i < con->pending.children->length; ++i) {
-						struct sway_container *child = con->pending.children->items[i];
-						child->height_fraction = con->height_fraction;
-						child->pending.height = workspace->height * child->height_fraction - gaps;
-					}
-				}
+		// Inside of groups and splits, ppt are relative to the parent
+		double total = 0.0;
+		if (layout_resize_get_fraction(container, sizes[i].axis, &total) < 0.0 ||
+				total <= 0.0) {
+			blocked = true;
+			continue;
+		}
+		double fraction = 0.0;
+		if (amount->unit == MOVEMENT_UNIT_PPT ||
+				amount->unit == MOVEMENT_UNIT_DEFAULT) {
+			if (amount->amount <= 100 && amount->amount >= 5) {
+				fraction = amount->amount / 100.0;
 			}
-		} else {
-			if (height->amount <= workspace->height - gaps && height->amount >= MIN_SANE_H + gaps) {
-				fail = false;
-				con->pending.height = height->amount;
-				con->height_fraction = (con->pending.height + gaps) / workspace->height;
-				// If it has children, propagate its width, overwriting whatever they had
-				if (con->pending.children) {
-					for (int i = 0; i < con->pending.children->length; ++i) {
-						struct sway_container *child = con->pending.children->items[i];
-						child->pending.height = height->amount;
-						child->height_fraction = con->height_fraction;
-					}
-				}
-			}
+		} else if (amount->amount <= total - gaps &&
+				amount->amount >= sizes[i].min_sane + gaps) {
+			fraction = (amount->amount + gaps) / total;
+		}
+		if (fraction > 0.0) {
+			fail = false;
+			layout_resize_set_fraction(container, sizes[i].axis, fraction);
 		}
 	}
 	if (fail) {
-		return cmd_results_new(CMD_INVALID, "Invalid size");
+		return cmd_results_new(CMD_INVALID, blocked ?
+			"Cannot resize the container in that direction" : "Invalid size");
 	}
 
 	transaction_set_animation(ANIMATION_WINDOW_SIZE);
-
-	if (container->pending.parent) {
-		arrange_container(container->pending.parent);
-	} else {
-		arrange_workspace(container->pending.workspace);
-	}
-
-	layout_tiling_resize_callback(container);
+	arrange_workspace(workspace);
 
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
@@ -500,16 +357,15 @@ static struct cmd_results *cmd_resize_set(int argc, char **argv) {
 		return cmd_results_new(CMD_FAILURE, "Dimensions cannot be negative");
 	}
 
-	// If 0, don't resize that dimension
 	struct sway_container *con = config->handler_context.container;
-	if (width.amount == 0) {
-		width.amount = con->pending.width;
-	}
-	if (height.amount == 0) {
-		height.amount = con->pending.height;
-	}
-
 	if (container_is_floating(con)) {
+		// If 0, don't resize that dimension
+		if (width.amount == 0) {
+			width.amount = con->pending.width;
+		}
+		if (height.amount == 0) {
+			height.amount = con->pending.height;
+		}
 		return resize_set_floating(con, &width, &height);
 	}
 	return resize_set_tiled(con, &width, &height);
@@ -595,16 +451,17 @@ static struct cmd_results *cmd_resize_adjust(int argc, char **argv,
 	}
 
 	// For tiling, prefer ppt -> default -> px
+	con = config->handler_context.container;
 	if (first_amount.unit == MOVEMENT_UNIT_PPT) {
-		return resize_adjust_tiled(axis, &first_amount);
+		return resize_adjust_tiled(con, axis, &first_amount);
 	} else if (second_amount.unit == MOVEMENT_UNIT_PPT) {
-		return resize_adjust_tiled(axis, &second_amount);
+		return resize_adjust_tiled(con, axis, &second_amount);
 	} else if (first_amount.unit == MOVEMENT_UNIT_DEFAULT) {
-		return resize_adjust_tiled(axis, &first_amount);
+		return resize_adjust_tiled(con, axis, &first_amount);
 	} else if (second_amount.unit == MOVEMENT_UNIT_DEFAULT) {
-		return resize_adjust_tiled(axis, &second_amount);
+		return resize_adjust_tiled(con, axis, &second_amount);
 	} else {
-		return resize_adjust_tiled(axis, &first_amount);
+		return resize_adjust_tiled(con, axis, &first_amount);
 	}
 }
 

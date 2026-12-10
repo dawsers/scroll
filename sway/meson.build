@@ -136,6 +136,7 @@ sway_sources = files(
 	'commands/smart_borders.c',
 	'commands/smart_gaps.c',
 	'commands/space.c',
+	'commands/split.c',
 	'commands/sticky.c',
 	'commands/swaybg_command.c',
 	'commands/swaynag_command.c',

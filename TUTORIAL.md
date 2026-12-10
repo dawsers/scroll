@@ -245,6 +245,26 @@ end up by changing mode modifiers (after, before, end,...)
     bindsym --no-repeat $mod+Alt+Insert selection to_trail
 ```
 
+## Splits
+
+*scroll* support splitting containers like in *sway* or *i3*. `split` divides
+the space of the focused container vertically (`split v`), or horizontally
+(`split h`). Splits can be nested.
+
+``` config
+    bindsym $mod+v split v
+    bindsym $mod+Shift+v split h
+    bindsym $mod+Ctrl+v split none
+    bindsym $mod+u focus parent
+    bindsym $mod+Shift+u focus child
+```
+
+`focus parent` and `focus child` allows hierarchical focusing on a window
+and its ascendants.
+
+`resize`, `set_size` and `cycle_size` resize windows within their split, using
+fractions of the split. But `toggle_size this 1.0 1.0` still works and maximizes
+a window, even when it is part of a split container.
 
 ## Overview Mode
 

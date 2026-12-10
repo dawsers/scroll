@@ -176,7 +176,12 @@ struct sway_container {
 		double saved_width_fraction;
 		double saved_height_fraction;
 		double x, y, width, height;	// for floating containers
+		double toggled_width_fraction, toggled_height_fraction; // toggled child of a split, workspace relative fraction
 	} toggle_size;
+
+	// Size given to the container by its parent before it grows for children
+	// of forced size
+	double base_width, base_height;
 
 	struct {
 		struct sway_animated_variable x, y, w, h, a;
@@ -425,6 +430,14 @@ void container_replace(struct sway_container *container,
 		struct sway_container *replacement);
 
 void container_swap(struct sway_container *con1, struct sway_container *con2);
+
+void container_flatten(struct sway_container *container);
+
+/**
+ * Raise in the focus stack the containers from `top` to `con`.
+ */
+void container_raise_focus_chain(struct sway_seat *seat,
+		struct sway_container *con, struct sway_container *top);
 
 struct sway_container *container_split(struct sway_container *child,
 		enum sway_container_layout layout);

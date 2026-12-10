@@ -460,8 +460,8 @@ function scroll.container_get_parent(container) end
 
 ---
 --- Returns an array with all the children containers of container, if any.
---- Only top level containers have children. Only bottom level containers
---- have views.
+--- Containers that are not views have children, and only containers without
+--- children have views.
 ---
 --- @params container integer
 ---
@@ -469,9 +469,8 @@ function scroll.container_get_parent(container) end
 function scroll.container_get_children(container) end
 
 ---
---- Returns an array with all the views inside container.
---- If a top level container, it will return the views of all its children,
---- if a bottom level container, its only view.
+--- Returns an array with all the views inside container, gathering them from
+--- all its children recursively.
 ---
 --- @param container integer
 ---

@@ -176,6 +176,14 @@ animations {
     # Layout mode
     bindsym $mod+bracketleft set_mode h
     bindsym $mod+bracketright set_mode v
+
+    # Split containers
+    bindsym $mod+s split h
+    bindsym $mod+Shift+s split v
+    bindsym $mod+Ctrl+s split none
+    # Focus parent/child
+    bindsym $mod+p focus parent
+    bindsym $mod+Shift+p focus child
 #
 # Moving around:
 #

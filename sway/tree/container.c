@@ -181,8 +181,7 @@ static struct border_colors *container_get_current_colors(
 	bool pinned = false;
 	if (workspace) {
 		if (layout_pin_enabled(workspace)) {
-			struct sway_container *parent = con->pending.parent ? con->pending.parent : con;
-			pinned = layout_pin_get_container(workspace) == parent;
+			pinned = layout_pin_get_container(workspace) == container_toplevel_ancestor(con);
 		}
 	}
 
@@ -291,6 +290,10 @@ void container_update(struct sway_container *con) {
 		struct sway_workspace *workspace = con->current.workspace;
 		if (workspace && con->current.focused) {
 			enum sway_container_layout mode = layout_modifiers_get_mode(workspace);
+			struct sway_container *parent = con->pending.parent;
+			if (layout_container_is_split(parent)) {
+				mode = parent->pending.layout;
+			}
 			enum sway_layout_insert insert = layout_modifiers_get_insert(workspace);
 			switch (insert) {
 			case INSERT_BEFORE:
@@ -556,7 +559,12 @@ void container_destroy(struct sway_container *con) {
 
 	scene_node_disown_children(con->content_tree);
 	wlr_scene_node_destroy(&con->scene_tree->node);
+	// A closing parent was kept alive for the closing animation of a child
+	struct sway_container *exiting_parent = con->exiting_parent;
 	free(con);
+	if (exiting_parent) {
+		node_unref(&exiting_parent->node);
+	}
 }
 
 static void container_dereference_from_layouts(struct sway_container *con) {
@@ -572,6 +580,9 @@ static void container_dereference_from_layouts(struct sway_container *con) {
 			}
 			if (workspace->layout.toggle_size.container == con) {
 				workspace->layout.toggle_size.container = NULL;
+			}
+			if (workspace->layout.align_container == con) {
+				layout_workspace_set_align(workspace, ALIGN_NONE);
 			}
 		}
 	}
@@ -1857,6 +1868,8 @@ void container_set_fullscreen_application(struct sway_container *con,
 	}
 }
 
+static void update_ancestors_fullscreen_layout(struct sway_container *parent);
+
 void container_set_fullscreen_layout(struct sway_container *con,
 		enum sway_fullscreen_state mode) {
 	con = container_get_active_container(con);
@@ -1875,9 +1888,9 @@ void container_set_fullscreen_layout(struct sway_container *con,
 	con->pending.fullscreen_layout = mode;
 	if (con->pending.parent) {
 		node_set_dirty(&con->node);
+		update_ancestors_fullscreen_layout(con->pending.parent);
 		con = con->pending.parent;
 		con->pending.fullscreen_application = mode;
-		con->pending.fullscreen_layout = mode;
 	}
 	output_layer_shell_enable(workspace->output,
 		mode == FULLSCREEN_ENABLED ? LAYER_SHELL_OVERLAY : LAYER_SHELL_ALL);
@@ -2033,22 +2046,30 @@ static void set_workspace(struct sway_container *container, void *data) {
 void container_insert_update_parent_fullscreen_layout(struct sway_container *parent,
 		struct sway_container *child) {
 	if (child->pending.fullscreen_layout == FULLSCREEN_ENABLED) {
-		parent->pending.fullscreen_layout = FULLSCREEN_ENABLED;
+		for (; parent; parent = parent->pending.parent) {
+			parent->pending.fullscreen_layout = FULLSCREEN_ENABLED;
+		}
+	}
+}
+
+static void update_ancestors_fullscreen_layout(struct sway_container *parent) {
+	for (; parent; parent = parent->pending.parent) {
+		parent->pending.fullscreen_layout = FULLSCREEN_DISABLED;
+		list_t *children = parent->pending.children;
+		for (int i = 0; i < children->length; ++i) {
+			struct sway_container *child = children->items[i];
+			if (child->pending.fullscreen_layout == FULLSCREEN_ENABLED) {
+				parent->pending.fullscreen_layout = FULLSCREEN_ENABLED;
+				break;
+			}
+		}
 	}
 }
 
 void container_detach_update_parent_fullscreen_layout(struct sway_container *parent,
 		struct sway_container *child) {
 	if (child->pending.fullscreen_layout == FULLSCREEN_ENABLED) {
-		parent->pending.fullscreen_layout = FULLSCREEN_DISABLED;
-		list_t *siblings = parent->pending.children;
-		for (int i = 0; i < siblings->length; ++i) {
-			struct sway_container *sibling = siblings->items[i];
-			if (sibling->pending.fullscreen_layout == FULLSCREEN_ENABLED) {
-				parent->pending.fullscreen_layout = FULLSCREEN_ENABLED;
-				return;
-			}
-		}
+		update_ancestors_fullscreen_layout(parent);
 	}
 }
 
@@ -2155,12 +2176,21 @@ void container_replace(struct sway_container *container,
 		root_scratchpad_remove_container(container);
 	}
 	if (container->pending.parent || container->pending.workspace) {
+		struct sway_workspace *workspace = container->pending.workspace;
 		float width_fraction = container->width_fraction;
 		float height_fraction = container->height_fraction;
 		container_add_sibling(container, replacement, 1);
 		container_detach(container);
 		replacement->width_fraction = width_fraction;
 		replacement->height_fraction = height_fraction;
+		replacement->toggle_size = container->toggle_size;
+		container->toggle_size.state = TOGGLE_STATE_NONE;
+		if (workspace && workspace->layout.pin.container == container) {
+			workspace->layout.pin.container = replacement;
+		}
+		if (workspace && workspace->layout.align_container == container) {
+			workspace->layout.align_container = replacement;
+		}
 	}
 	if (scratchpad) {
 		root_scratchpad_add_container(replacement, ws);
@@ -2178,33 +2208,33 @@ void container_replace(struct sway_container *container,
 	}
 }
 
+void container_raise_focus_chain(struct sway_seat *seat,
+		struct sway_container *con, struct sway_container *top) {
+	if (con != top && con->pending.parent) {
+		container_raise_focus_chain(seat, con->pending.parent, top);
+	}
+	seat_set_raw_focus(seat, &con->node);
+}
+
 struct sway_container *container_split(struct sway_container *child,
 		enum sway_container_layout layout) {
-#if 0
-	// i3 doesn't split singleton H/V containers
+	// i3 doesn't split singleton H/V containers: a group or a split with a
+	// single child changes its layout. Columns keep theirs
 	// https://github.com/i3/i3/blob/3cd1c45eba6de073bc4300eebb4e1cc1a0c4479a/src/tree.c#L354
-	if (child->pending.parent || child->pending.workspace) {
-		list_t *siblings = container_get_siblings(child);
-		if (siblings->length == 1) {
-			enum sway_container_layout current = container_parent_layout(child);
-			if (container_is_floating(child)) {
-				current = L_NONE;
-			}
-			if (current == L_HORIZ || current == L_VERT) {
-				if (child->pending.parent) {
-					child->pending.parent->pending.layout = layout;
-					container_update_representation(child->pending.parent);
-				} else {
-					layout_modifiers_set_mode(&child->pending.workspace->layout, layout);
-					workspace_update_representation(child->pending.workspace);
-				}
-				return child;
-			}
-		}
+	struct sway_container *parent = child->pending.parent;
+	if (layout_container_is_split(parent) && parent->pending.children->length == 1) {
+		parent->pending.layout = layout;
+		container_update_representation(parent);
+		node_set_dirty(&parent->node);
+		return parent;
 	}
-#endif
+
 	struct sway_seat *seat = input_manager_get_default_seat();
-	bool set_focus = (seat_get_focus(seat) == &child->node);
+	struct sway_node *focus = seat_get_focus(seat);
+	struct sway_container *focused = focus && focus->type == N_CONTAINER ?
+		focus->sway_container : NULL;
+	bool set_focus = focused &&
+		(focused == child || container_has_ancestor(focused, child));
 
 	if (container_is_floating(child) && child->view) {
 		view_set_tiled(child->view, true);
@@ -2221,6 +2251,10 @@ struct sway_container *container_split(struct sway_container *child,
 	cont->pending.x = child->pending.x;
 	cont->pending.y = child->pending.y;
 	cont->pending.layout = layout;
+	cont->current.x = child->current.x;
+	cont->current.y = child->current.y;
+	cont->current.width = child->current.width;
+	cont->current.height = child->current.height;
 
 	container_replace(child, cont);
 	container_add_child(cont, child);
@@ -2230,11 +2264,17 @@ struct sway_container *container_split(struct sway_container *child,
 		if (cont->pending.fullscreen_mode == FULLSCREEN_GLOBAL) {
 			seat_set_focus(seat, &child->node);
 		} else {
-			seat_set_raw_focus(seat, &child->node);
+			container_raise_focus_chain(seat, focused, child);
 		}
 	}
 
 	return cont;
+}
+
+void container_flatten(struct sway_container *container) {
+	struct sway_container *child = container->pending.children->items[0];
+	container_replace(container, child);
+	container_begin_destroy(container);
 }
 
 bool container_is_transient_for(struct sway_container *child,

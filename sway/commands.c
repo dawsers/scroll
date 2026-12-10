@@ -204,6 +204,7 @@ static const struct cmd_handler command_handlers[] = {
 	{ "set_size", cmd_set_size },
 	{ "shortcuts_inhibitor", cmd_shortcuts_inhibitor },
 	{ "space", cmd_space },
+	{ "split", cmd_split },
 	{ "sticky", cmd_sticky },
 	{ "swap", cmd_swap },
 	{ "tiling_drag_level", cmd_tiling_drag_level },

@@ -377,41 +377,20 @@ void view_position(struct sway_container *view, bool *left, bool *right,
 	if (!workspace) {
 		return;
 	}
-	struct sway_container *parent = view;
-	while (parent->pending.parent != NULL) {
-		parent = parent->pending.parent;
-	}
-	list_t *children = view->pending.parent->pending.children;
-	int pidx = list_find(children, view);
-	if (view->pending.parent->pending.layout == L_HORIZ) {
-		if (pidx == 0) {
-			*left = true;
-		}
-		if (pidx == children->length - 1) {
-			*right = true;
-		}
-	} else if (view->pending.parent->pending.layout == L_VERT) {
-		if (pidx == 0) {
-			*top = true;
-		}
-		if (pidx == children->length - 1) {
-			*bottom = true;
-		}
-	}
-	int widx = list_find(workspace->tiling, parent);
-	if (parent->pending.layout == L_VERT) {
-		if (widx == 0) {
-			*left = true;
-		}
-		if (widx == workspace->tiling->length - 1) {
-			*right = true;
-		}
-	} else if (parent->pending.layout == L_HORIZ) {
-		if (widx == 0) {
-			*top =  true;
-		}
-		if (widx == workspace->tiling->length - 1) {
-			*bottom = true;
+	// At an edge if it is at that edge of every container above it
+	*left = *right = *top = *bottom = true;
+	for (struct sway_container *con = view; con; con = con->pending.parent) {
+		struct sway_container *parent = con->pending.parent;
+		list_t *siblings = parent ? parent->pending.children : workspace->tiling;
+		enum sway_container_layout layout = parent ? parent->pending.layout :
+			layout_get_type(workspace);
+		int idx = list_find(siblings, con);
+		if (layout == L_HORIZ) {
+			*left = *left && idx == 0;
+			*right = *right && idx == siblings->length - 1;
+		} else if (layout == L_VERT) {
+			*top = *top && idx == 0;
+			*bottom = *bottom && idx == siblings->length - 1;
 		}
 	}
 }

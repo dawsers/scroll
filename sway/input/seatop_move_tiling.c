@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <math.h>
 #include <linux/input-event-codes.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/util/edges.h>
@@ -21,6 +22,9 @@
 // Wheel travel that changes the level
 #define LEVEL_SCROLL_STEP 15.0
 
+// Active area of the container to create a split when dropping
+#define DROP_SPLIT_FRACTION 0.3
+
 struct seatop_move_tiling_event {
 	struct sway_container *con;
 	int level; // 0 is con, n is its n-th ancestor
@@ -28,6 +32,7 @@ struct seatop_move_tiling_event {
 	int buttons;
 	struct sway_node *target_node;
 	enum wlr_edges target_edge;
+	bool split_target;
 	double ref_lx, ref_ly; // cursor's x/y at start of op
 	bool threshold_reached;
 	bool insert_after_target;
@@ -147,12 +152,14 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		// Eg. hovered over a layer surface such as swaybar
 		set_target_node(e, NULL);
 		e->target_edge = WLR_EDGE_NONE;
+		e->split_target = false;
 		return;
 	}
 	if (node->type == N_WORKSPACE) {
 		// Empty workspace
 		set_target_node(e, node);
 		e->target_edge = WLR_EDGE_NONE;
+		e->split_target = false;
 
 		struct wlr_box drop_box;
 		if (layout_overview_workspaces_enabled()) {
@@ -172,6 +179,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 	if (container_is_floating(con)) {
 		set_target_node(e, NULL);
 		e->target_edge = WLR_EDGE_NONE;
+		e->split_target = false;
 		return;
 	}
 	// Deny moving within own workspace if this is the only child
@@ -179,14 +187,28 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 			con->pending.workspace == e->con->pending.workspace) {
 		set_target_node(e, NULL);
 		e->target_edge = WLR_EDGE_NONE;
+		e->split_target = false;
 		return;
 	}
 	struct sway_container *dragged = dragged_container(e);
-	bool move_parent = !dragged->view;
+	bool move_parent = !dragged->pending.parent;
 	struct sway_workspace *workspace = con->pending.workspace;
 	enum sway_container_layout layout = layout_get_type(workspace);
 	struct wlr_box node_box;
 	layout_container_global_wlr_box(con, true, &node_box);
+	struct sway_container *column = container_toplevel_ancestor(con);
+	if (move_parent && con->view && column != con->pending.parent) {
+		// The window is inside of a split, use the extent of its top level
+		struct wlr_box column_box;
+		layout_container_global_wlr_box(column, true, &column_box);
+		if (layout == L_HORIZ) {
+			node_box.x = column_box.x;
+			node_box.width = column_box.width;
+		} else {
+			node_box.y = column_box.y;
+			node_box.height = column_box.height;
+		}
+	}
 	node_box.x -= workspace->x;
 	node_box.y -= workspace->y;
 	int drop_layout_border = DROP_LAYOUT_BORDER *
@@ -196,7 +218,7 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 	if (move_parent) {
 		// Need a top level container
 		if (con->view) {
-			con = con->pending.parent;
+			con = column;
 			if (layout == L_HORIZ) {
 				gap_y = workspace->gaps_inner;
 				gap_x = workspace->x;
@@ -253,8 +275,81 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		box.x += drop_layout_border;
 		box.y += drop_layout_border;
 	}
-	set_target_node(e, con == dragged ? NULL : &con->node);
+	bool split = false;
+	if (!move_parent && edge == WLR_EDGE_NONE) {
+		// Inner dropzone at the closest edge if close enough
+		const double thickness = DROP_SPLIT_FRACTION *
+			fmin(node_box.width, node_box.height);
+		const double distances[] = {
+			cy - node_box.y, node_box.y + node_box.height - cy,
+			cx - node_box.x, node_box.x + node_box.width - cx,
+		};
+		const enum wlr_edges edges[] = {
+			WLR_EDGE_TOP, WLR_EDGE_BOTTOM, WLR_EDGE_LEFT, WLR_EDGE_RIGHT,
+		};
+		double closest = distances[0];
+		enum wlr_edges closest_edge = edges[0];
+		for (int i = 1; i < 4; ++i) {
+			if (distances[i] < closest) {
+				closest = distances[i];
+				closest_edge = edges[i];
+			}
+		}
+		if (closest <= thickness) {
+			edge = closest_edge;
+			split = true;
+		} else {
+			// The middle swaps
+			const int inset = fmax(thickness, drop_layout_border);
+			box.x = node_box.x + inset;
+			box.y = node_box.y + inset;
+			box.width = node_box.width - 2 * inset;
+			box.height = node_box.height - 2 * inset;
+		}
+	}
+	if (split) {
+		// The window splits, so mark the half taken by the container
+		box = node_box;
+		if (edge == WLR_EDGE_LEFT || edge == WLR_EDGE_RIGHT) {
+			box.width = node_box.width / 2;
+			if (edge == WLR_EDGE_RIGHT) {
+				box.x += node_box.width - box.width;
+			}
+		} else {
+			box.height = node_box.height / 2;
+			if (edge == WLR_EDGE_BOTTOM) {
+				box.y += node_box.height - box.height;
+			}
+		}
+	} else if (!move_parent && edge != WLR_EDGE_NONE) {
+		// It will be next to the closest container laid out along the edge, so
+		// show that edge
+		struct sway_container *sibling = layout_drop_sibling(con, edge);
+		layout_container_global_wlr_box(sibling, true, &box);
+		if (layout_container_is_toplevel(sibling)) {
+			if (layout == L_HORIZ) {
+				box.y = workspace->y + workspace->gaps_inner;
+				box.height = workspace->height - 2 * workspace->gaps_inner;
+			} else {
+				box.x = workspace->x + workspace->gaps_inner;
+				box.width = workspace->width - 2 * workspace->gaps_inner;
+			}
+		}
+		if (edge == WLR_EDGE_BOTTOM) {
+			box.y += box.height - drop_layout_border;
+		} else if (edge == WLR_EDGE_RIGHT) {
+			box.x += box.width - drop_layout_border;
+		}
+		if (edge == WLR_EDGE_TOP || edge == WLR_EDGE_BOTTOM) {
+			box.height = drop_layout_border;
+		} else {
+			box.width = drop_layout_border;
+		}
+	}
+	set_target_node(e, con == dragged || container_has_ancestor(con, dragged) ?
+		NULL : &con->node);
 	e->target_edge = edge;
+	e->split_target = split;
 	box_to_screen(workspace, &box);
 	update_indicator(e, &box);
 	// Set focus on container so we can scroll the view
@@ -294,7 +389,8 @@ static void finalize_move(struct sway_seat *seat) {
 		// Moving container into workspace
 		layout_drag_container_to_workspace(con, workspace);
 	} else {
-		layout_drag_container_to_container(con, target_node->sway_container, workspace, edge);
+		layout_drag_container_to_container(con, target_node->sway_container, workspace,
+			edge, e->split_target);
 	}
 	ipc_event_window(e->con, "move");
 	seat_set_focus(seat, &e->con->node);

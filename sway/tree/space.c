@@ -84,33 +84,42 @@ static struct sway_container *layout_space_container_restore_tiling(struct sway_
 		struct sway_space_container *focused, struct sway_container *parent,
 		list_t *view_float, list_t *restored) {
 	if (space_container->children) {
-		struct sway_container *parent = container_create(NULL);
-		parent->pending.workspace = workspace;
-		parent->pending.layout = container_layout(space, workspace, space_container);
-		parent->pending.focused_inactive_child = NULL;
+		struct sway_container *container = container_create(NULL);
+		container->pending.workspace = workspace;
+		container->pending.layout = container_layout(space, workspace, space_container);
+		container->pending.focused_inactive_child = NULL;
 		bool has_children = false;
 		for (int i = 0; i < space_container->children->length; ++i) {
 			struct sway_space_container *space_con = space_container->children->items[i];
 			struct sway_container *child = layout_space_container_restore_tiling(space,
-				workspace, space_con, focused, parent, view_float, restored);
+				workspace, space_con, focused, container, view_float, restored);
 			if (child) {
 				has_children = true;
 			}
 			if (space_con == space_container->focused_inactive) {
-				parent->pending.focused_inactive_child = child;
+				container->pending.focused_inactive_child = child;
 			}
 		}
 		if (has_children) {
-			fill_container(space, workspace, space_container, parent);
-			space_restored_add(restored, space_container, parent);
-			container_update_representation(parent);
-			node_set_dirty(&parent->node);
-			list_add(workspace->tiling, parent);
+			fill_container(space, workspace, space_container, container);
+			if (parent) {
+				container->pending.layout = space_container->layout;
+			}
+			space_restored_add(restored, space_container, container);
+			container_update_representation(container);
+			node_set_dirty(&container->node);
+			if (parent) {
+				container->pending.parent = parent;
+				list_add(parent->pending.children, container);
+				node_set_dirty(&parent->node);
+			} else {
+				list_add(workspace->tiling, container);
+			}
 		} else {
-			container_begin_destroy(parent);
-			parent = NULL;
+			container_begin_destroy(container);
+			container = NULL;
 		}
-		return parent;
+		return container;
 	}
 	if (space_container->view) {
 		// Find view, detach its container

@@ -245,12 +245,40 @@ struct sway_container *layout_workspace_get_align_container(struct sway_workspac
 // Should focusing container keep the workspace's current alignment?
 bool layout_alignment_keep(struct sway_workspace *workspace, struct sway_container *container);
 
+// Container hierarchy
+bool layout_container_is_toplevel(struct sway_container *container);
+bool layout_container_is_split(struct sway_container *container);
+
+// The child of its toplevel that is `container` or contains it, NULL for a toplevel
+struct sway_container *layout_container_get_toplevel_child(struct sway_container *container);
+
+// Transpose a top level container
+void layout_container_transpose(struct sway_container *container);
+
+// Resizing `container` along `axis` inside of a split changes its fraction.
+//
+// Returns the current fraction, and in `size` the size (gaps included) to
+// which the fraction applies (workspace or parent container). It returns a
+// negative value if the container cannot be resized along `axis`.
+double layout_resize_get_fraction(struct sway_container *container,
+		enum sway_layout_axis axis, double *size);
+// Sets the fraction and returns true if it was successfully changed
+bool layout_resize_set_fraction(struct sway_container *container,
+		enum sway_layout_axis axis, double fraction);
+
+
 // Layout API
 void layout_add_view(struct sway_workspace *workspace, struct sway_container *active, struct sway_container *view);
 void layout_move_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace);
 void layout_drag_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace);
+// Returns the new sibling of a tiled container dropped on the `edge` of the
+// window `target`
+struct sway_container *layout_drop_sibling(struct sway_container *target,
+	enum wlr_edges edge);
+// If `split is false, drop `container` on the `edge` of `target`. If true,
+// split `target` and add container to the split.
 void layout_drag_container_to_container(struct sway_container *container, struct sway_container *target,
-		struct sway_workspace *workspace, enum wlr_edges edge);
+		struct sway_workspace *workspace, enum wlr_edges edge, bool split);
 
 bool layout_move_container(struct sway_container *container, enum sway_layout_direction dir, bool nomode);
 

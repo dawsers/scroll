@@ -487,7 +487,7 @@ static bool container_animating(struct sway_container *con) {
 
 static void animate_children(struct sway_workspace *workspace,
 		enum sway_container_layout layout, list_t *children,
-		struct wlr_scene_tree *content);
+		struct wlr_scene_tree *content, double base_x, double base_y);
 
 static void animate_view(struct sway_container *con,
 		double dwidth, double dheight, bool title_bar, int gaps,
@@ -707,7 +707,7 @@ static void scene_arrange_container(struct sway_container *con,
 
 static void animate_container(struct sway_container *con,
 		double dwidth, double dheight, bool title_bar, int gaps,
-		struct sway_workspace *workspace) {
+		struct sway_workspace *workspace, double base_x, double base_y) {
 	if (container_hidden(workspace, con)) {
 		wlr_scene_node_set_enabled(&con->scene_tree->node, false);
 		return;
@@ -716,7 +716,8 @@ static void animate_container(struct sway_container *con,
 	if (con->view) {
 		animate_view(con, dwidth, dheight, title_bar, gaps, workspace);
 	} else {
-		animate_children(workspace, con->current.layout, con->current.children, con->content_tree);
+		animate_children(workspace, con->current.layout, con->current.children,
+			con->content_tree, base_x, base_y);
 	}
 }
 
@@ -912,7 +913,7 @@ static void animate_workspace_floating(struct sway_workspace *ws) {
 		animation_update_container(child);
 		floating_set_position(ws, child);
 		animate_container(child, child->animation.w.value, child->animation.h.value,
-			true, ws->gaps_inner, ws);
+			true, ws->gaps_inner, ws, 0.0, 0.0);
 	}
 }
 
@@ -936,7 +937,7 @@ static void animate_workspace_tiling(struct sway_workspace *ws) {
 	if (ws->tiling->length == 0) {
 		return;
 	}
-	animate_children(ws, layout_get_type(ws), ws->tiling, ws->layers.tiling);
+	animate_children(ws, layout_get_type(ws), ws->tiling, ws->layers.tiling, ws->x, ws->y);
 }
 
 static void disable_workspace(struct sway_workspace *ws) {
@@ -1417,7 +1418,7 @@ static void transaction_apply(struct sway_transaction *transaction,
 
 static void animate_children(struct sway_workspace *workspace,
 		enum sway_container_layout layout, list_t *children,
-		struct wlr_scene_tree *content) {
+		struct wlr_scene_tree *content, double base_x, double base_y) {
 	if (children->length == 0) {
 		return;
 	}
@@ -1431,12 +1432,13 @@ static void animate_children(struct sway_workspace *workspace,
 			struct sway_animated_variable *y = &child->animation.y;
 			wlr_scene_node_set_enabled(&child->decoration.tree->node, true);
 			const double x = scale * animated_variable_get_offset(y);
+			const double global_y = layout_transform_y(&transform, y->value);
 			wlr_scene_node_reparent(&child->scene_tree->node, content);
 			wlr_scene_node_set_position(&child->scene_tree->node, x,
-				layout_transform_y(&transform, y->value) - workspace->y);
+				global_y - base_y);
 			animated_variable_reset(&child->animation.x, child->current.x);
 			animate_container(child, child->animation.w.value, child->animation.h.value,
-				true, 0, workspace);
+				true, 0, workspace, base_x, global_y);
 		}
 	} else if (layout == L_HORIZ) {
 		for (int i = 0; i < children->length; ++i) {
@@ -1444,12 +1446,13 @@ static void animate_children(struct sway_workspace *workspace,
 			struct sway_animated_variable *x = &child->animation.x;
 			wlr_scene_node_set_enabled(&child->decoration.tree->node, true);
 			const double y = scale * animated_variable_get_offset(x);
+			const double global_x = layout_transform_x(&transform, x->value);
 			wlr_scene_node_reparent(&child->scene_tree->node, content);
 			wlr_scene_node_set_position(&child->scene_tree->node,
-				layout_transform_x(&transform, x->value) - workspace->x, y);
+				global_x - base_x, y);
 			animated_variable_reset(&child->animation.y, child->current.y);
 			animate_container(child, child->animation.w.value, child->animation.h.value,
-				true, 0, workspace);
+				true, 0, workspace, global_x, base_y);
 		}
 	} else {
 		sway_assert(false, "unreachable");
@@ -1776,10 +1779,16 @@ static void container_begin_exit(struct sway_container *con, bool animate) {
 	con->exiting = true;
 	node_ref(&con->node);
 	// The scene tree of the container is in its parent's. Destroying the parent
-	// would move the container's scene tree out of the graph
+	// would move the container's scene tree out of the graph. A parent that is
+	// closing too keeps its own parent until it is freed (container_destroy())
 	con->exiting_parent = con->current.parent;
-	if (con->exiting_parent) {
-		node_ref(&con->exiting_parent->node);
+	for (struct sway_container *c = con; c->exiting_parent; c = c->exiting_parent) {
+		struct sway_container *parent = c->exiting_parent;
+		node_ref(&parent->node);
+		if (!parent->node.destroying || parent->exiting_parent) {
+			break;
+		}
+		parent->exiting_parent = parent->current.parent;
 	}
 	struct sway_workspace *ws = con->current.workspace;
 	struct sway_animation_group *group = animation_group_create(

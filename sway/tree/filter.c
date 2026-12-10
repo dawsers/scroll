@@ -169,9 +169,7 @@ static void filter_workspace_data_init(struct filter_workspace_data *data,
 			struct sway_seat *seat = input_manager_current_seat();
 			struct sway_node *focus = seat_get_focus_inactive(seat, &workspace->node);
 			if (focus && focus->type == N_CONTAINER) {
-				struct sway_container *focused = focus->sway_container;
-				data->focused = focused->pending.parent ?
-					focused->pending.parent : focused;
+				data->focused = container_toplevel_ancestor(focus->sway_container);
 			}
 		}
 		break;
@@ -205,7 +203,7 @@ static bool filter_view(struct filter_workspace_data *data, struct sway_containe
 		break;
 	case LAYOUT_FILTER_CONTAINER:
 		return data->focused &&
-			(con == data->focused || con->pending.parent == data->focused);
+			(con == data->focused || container_has_ancestor(con, data->focused));
 	case LAYOUT_FILTER_TRAILMARK:
 		return layout_trails_trailmarked(con->view);
 	case LAYOUT_FILTER_VISIBLE: {

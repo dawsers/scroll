@@ -21,17 +21,14 @@ struct cmd_results *cmd_trailmark(int argc, char **argv) {
 
 	if (strcasecmp(argv[0], "toggle") == 0) {
 		struct sway_container *con = config->handler_context.container;
-		struct sway_view *view;
-		if (con->view) {
+		struct sway_view *view = con ? container_get_active_view(con) : NULL;
+		while (!view && con) {
 			view = con->view;
-		} else {
-			con = con->current.focused_inactive_child;
-			if (con) {
-				view = con->view;
-			} else {
-				con = con->current.children->items[0];
-				view = con->view;
-			}
+			con = !con->view && con->pending.children->length > 0 ?
+				con->pending.children->items[0] : NULL;
+		}
+		if (!view) {
+			return cmd_results_new(CMD_FAILURE, "Trailmarks can only be applied to windows");
 		}
 		layout_trailmark_toggle(view);
 	} else if (strcasecmp(argv[0], "next") == 0) {
