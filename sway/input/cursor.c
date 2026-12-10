@@ -850,16 +850,16 @@ static void view_screen_to_surface(struct sway_view *view, double *x, double *y)
 	struct sway_layout_transform transform;
 	layout_transform_container_get(con, false, &transform);
 	layout_transform_point_inv(&transform, x, y);
-	*x += view->geometry.x - con->pending.content_x;
-	*y += view->geometry.y - con->pending.content_y;
+	*x = view->geometry.x + view_layout_to_surface(view, *x - con->pending.content_x);
+	*y = view->geometry.y + view_layout_to_surface(view, *y - con->pending.content_y);
 }
 
 static void view_surface_to_screen(struct sway_view *view, double *x, double *y) {
 	struct sway_container *con = view->container;
 	struct sway_layout_transform transform;
 	layout_transform_container_get(con, false, &transform);
-	*x += con->pending.content_x - view->geometry.x;
-	*y += con->pending.content_y - view->geometry.y;
+	*x = con->pending.content_x + view_surface_to_layout(view, *x - view->geometry.x);
+	*y = con->pending.content_y + view_surface_to_layout(view, *y - view->geometry.y);
 	layout_transform_point(&transform, x, y);
 	layout_overview_workspaces_global_to_screen(con->pending.workspace, x, y);
 }
