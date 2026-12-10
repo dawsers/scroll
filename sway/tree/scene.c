@@ -129,8 +129,10 @@ static bool scene_node_at(struct wlr_scene_node *node, double lx, double ly,
 			if (scale <= 0.0) {
 				scale = 1.0;
 			}
-			const double cx = rx / scale + con->pending.x - con->pending.content_x;
-			const double cy = ry / scale + con->pending.y - con->pending.content_y;
+			const double cx = rx / scale +
+				view_layout_to_surface(view, con->pending.x - con->pending.content_x);
+			const double cy = ry / scale +
+				view_layout_to_surface(view, con->pending.y - con->pending.content_y);
 			// Check if the cursor is inside the decoration frame, and if it is,
 			// let the cursor pass through to select the view's buffer.
 			// We use MARGIN to reduce the pass-through area, or the cursor
