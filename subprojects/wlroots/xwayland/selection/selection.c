@@ -128,10 +128,9 @@ static int xwm_handle_selection_property_notify(struct wlr_xwm *xwm,
 
 		struct wlr_xwm_selection_transfer *outgoing;
 		wl_list_for_each(outgoing, &selection->outgoing, link) {
-			if (event->window == outgoing->request.requestor) {
-				if (event->state == XCB_PROPERTY_DELETE &&
-						event->atom == outgoing->request.property &&
-						outgoing->incr) {
+			if (event->window == outgoing->request.requestor &&
+					event->atom == outgoing->request.property) {
+				if (event->state == XCB_PROPERTY_DELETE && outgoing->incr) {
 					xwm_send_incr_chunk(outgoing);
 				}
 				return 1;
