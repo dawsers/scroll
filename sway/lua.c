@@ -1010,6 +1010,21 @@ static int scroll_container_get_sticky(lua_State *L) {
 	return 1;
 }
 
+static int scroll_container_get_floating_on_top(lua_State *L) {
+	int argc = lua_gettop(L);
+	if (argc == 0) {
+		lua_pushboolean(L, 0);
+		return 1;
+	}
+	struct sway_container *container = lua_to_container(L, -1);
+	if (!container) {
+		lua_pushboolean(L, 0);
+		return 1;
+	}
+	lua_pushboolean(L, container->floating_on_top);
+	return 1;
+}
+
 static int scroll_container_get_scratchpad(lua_State *L) {
 	int argc = lua_gettop(L);
 	if (argc == 0) {
@@ -2164,6 +2179,7 @@ static luaL_Reg const scroll_lib[] = {
 	{ "container_get_floating", scroll_container_get_floating },
 	{ "container_get_opacity", scroll_container_get_opacity },
 	{ "container_get_sticky", scroll_container_get_sticky },
+	{ "container_get_floating_on_top", scroll_container_get_floating_on_top },
 	{ "container_get_scratchpad", scroll_container_get_scratchpad },
 	{ "container_get_width_fraction", scroll_container_get_width_fraction },
 	{ "container_get_height_fraction", scroll_container_get_height_fraction },

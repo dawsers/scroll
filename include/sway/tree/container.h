@@ -156,6 +156,10 @@ struct sway_container {
 	// directly; it'll also check that the container is floating.
 	bool is_sticky;
 
+	// Whether the container stays above the floating containers that don't
+	// have it set. It only has an effect while the container is floating.
+	bool floating_on_top;
+
 	// For C_ROOT, this has no meaning
 	// For other types, this is the position in layout coordinates
 	// Includes borders

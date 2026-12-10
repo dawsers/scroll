@@ -845,10 +845,16 @@ static void floating_set_position(struct sway_workspace *ws, struct sway_contain
 		layout_transform_y(&transform, con->animation.y.value) + pan);
 }
 
+// Containers that are floating on top have their own layer above the other
+// floating containers. Within a layer, focus decides the order.
+static struct wlr_scene_tree *floating_layer(struct sway_container *floater) {
+	return floater->floating_on_top ? root->layers.floating_top : root->layers.floating;
+}
+
 static void arrange_workspace_floating(struct sway_workspace *ws) {
 	for (int i = 0; i < ws->current.floating->length; i++) {
 		struct sway_container *floater = ws->current.floating->items[i];
-		struct wlr_scene_tree *layer = root->layers.floating;
+		struct wlr_scene_tree *layer = floating_layer(floater);
 
 		if (floater->current.fullscreen_mode != FULLSCREEN_NONE) {
 			continue;
@@ -949,7 +955,7 @@ static void disable_workspace(struct sway_workspace *ws) {
 
 	for (int i = 0; i < ws->current.floating->length; i++) {
 		struct sway_container *floater = ws->current.floating->items[i];
-		wlr_scene_node_reparent(&floater->scene_tree->node, root->layers.floating);
+		wlr_scene_node_reparent(&floater->scene_tree->node, floating_layer(floater));
 		disable_container(floater);
 		wlr_scene_node_set_enabled(&floater->scene_tree->node, false);
 	}
@@ -1081,7 +1087,7 @@ static void scene_arrange_output(struct sway_output *output) {
 
 		for (int i = 0; i < child->current.floating->length; i++) {
 			struct sway_container *floater = child->current.floating->items[i];
-			wlr_scene_node_reparent(&floater->scene_tree->node, root->layers.floating);
+			wlr_scene_node_reparent(&floater->scene_tree->node, floating_layer(floater));
 			wlr_scene_node_set_enabled(&floater->scene_tree->node,
 				activated && !container_filtered(floater));
 		}
@@ -1198,6 +1204,7 @@ static void scene_arrange_root(struct sway_root *root) {
 	wlr_scene_node_set_enabled(&root->layers.shell_bottom->node, !fs);
 	wlr_scene_node_set_enabled(&root->layers.tiling->node, !fs);
 	wlr_scene_node_set_enabled(&root->layers.floating->node, !fs);
+	wlr_scene_node_set_enabled(&root->layers.floating_top->node, !fs);
 	wlr_scene_node_set_enabled(&root->layers.shell_top->node, !fs);
 	wlr_scene_node_set_enabled(&root->layers.fullscreen->node, !fs);
 

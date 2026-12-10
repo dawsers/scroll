@@ -294,6 +294,7 @@ static json_object *ipc_json_create_node(int id, const char* type, char *name,
 	json_object_object_add(object, "focus", focus);
 	json_object_object_add(object, "fullscreen_mode", json_object_new_int(0));
 	json_object_object_add(object, "sticky", json_object_new_boolean(false));
+	json_object_object_add(object, "floating_on_top", json_object_new_boolean(false));
 	json_object_object_add(object, "floating", NULL);
 	json_object_object_add(object, "scratchpad_state", NULL);
 
@@ -769,6 +770,7 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 		view_is_urgent(c->view) : container_has_urgent_child(c);
 	json_object_object_add(object, "urgent", json_object_new_boolean(urgent));
 	json_object_object_add(object, "sticky", json_object_new_boolean(c->is_sticky));
+	json_object_object_add(object, "floating_on_top", json_object_new_boolean(c->floating_on_top));
 
 	// sway doesn't track the floating reason, so we can't use "auto_on" or "user_off"
 	json_object_object_add(object, "floating",

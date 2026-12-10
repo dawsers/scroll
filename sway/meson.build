@@ -75,6 +75,7 @@ sway_sources = files(
 	'commands/floating.c',
 	'commands/floating_minmax_size.c',
 	'commands/floating_modifier.c',
+	'commands/floating_on_top.c',
 	'commands/focus.c',
 	'commands/focus_follows_mouse.c',
 	'commands/focus_on_window_activation.c',

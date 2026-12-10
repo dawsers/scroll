@@ -572,6 +572,11 @@ They are expected to be used with *bindsym* or at runtime through *scrollmsg*(1)
 *floating* enable|disable|toggle
 	Make focused window floating, non-floating, or the opposite of what it is now.
 
+*floating_on_top* enable|disable|toggle
+	Make a floating window stay on top of other floating windows that are not
+	marked _floating_on_top_. Among floating on top windows, focusing one raises
+	it to the top.
+
 <criteria> *focus*
 	Moves focus to the container that matches the specified criteria.
 
@@ -2551,6 +2556,10 @@ local process_data = scroll.exec_process("kitty")
 
 *container_get_sticky(container)*
 	Returns _true_ if the container is sticky, otherwise _false_.
+
+*container_get_floating_on_top(container)*
+	Returns _true_ if the container is set as floating on top, otherwise
+	_false_.
 
 *container_get_scratchpad(container)*
 	Returns _true_ if the container is in the scratchpad, otherwise _false_.

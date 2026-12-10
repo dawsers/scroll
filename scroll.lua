@@ -310,6 +310,15 @@ function scroll.container_get_opacity(container) end
 function scroll.container_get_sticky(container) end
 
 ---
+--- Returns true if the container is floating on top of the other floating
+--- containers, otherwise false.
+---
+--- @param container integer
+---
+--- @return boolean
+function scroll.container_get_floating_on_top(container) end
+
+---
 --- Returns true if the container is in the scratchpad, otherwise false.
 ---
 --- @param container integer

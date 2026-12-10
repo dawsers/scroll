@@ -179,6 +179,7 @@ static const struct cmd_handler command_handlers[] = {
 	{ "filter", cmd_filter },
 	{ "fit_size", cmd_fit_size },
 	{ "floating", cmd_floating },
+	{ "floating_on_top", cmd_floating_on_top },
 	{ "focus_ring", cmd_focus_ring },
 	{ "fullscreen", cmd_fullscreen },
 	{ "inhibit_idle", cmd_inhibit_idle },

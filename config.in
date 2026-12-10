@@ -402,6 +402,7 @@ bindsym  $mod+Shift+slash mode "filter"
     # Toggle pin
     bindsym --no-repeat $mod+a pin beginning
     bindsym --no-repeat $mod+Shift+a pin end
+    bindsym --no-repeat $mod+Ctrl+a floating_on_top toggle
 
     # Selection
     bindsym --no-repeat $mod+Insert selection toggle

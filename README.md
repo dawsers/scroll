@@ -1538,6 +1538,16 @@ logic is as follows when you call `pin`:
 During a scrolling gesture (touchpad or mouse), the pinned container moves
 with the rest of the layout. It goes back to its edge when the gesture ends.
 
+### Floating On Top
+
+Floating windows can be forced to float on top of every other floating window,
+whether they have focus or not.
+
+The command is `floating_on_top enable|disable|toggle`
+
+Among those floating windows marked "floating on top", the usual focus rules
+apply; the currently focused one rises to the top.
+
 ### Window Selection/Moving
 
 The command `selection` manages window/container selections. You can select
@@ -2449,7 +2459,8 @@ each one of them:
 ### Runtime Only Commands
 
 `align`, `animations_enable`, `cycle_size`, `decoration`, `filter`, `fit_size`,
-`focus begin/end`, `focus_ring`, `fullscreen application|layout`, `jump`, `layout_transpose`,
+`floating_on_top`, `focus begin/end`, `focus_ring`, `fullscreen application|layout`,
+`jump`, `layout_transpose`,
 `move beginning|end nomode`, `pin`, `resize` for floating windows,
 `scale_content`, `scale_workspace`, `scratchpad_minimize_view`,
 `scratchpad jump`, `selection`, `set_mode`, `set_size`, `space`,

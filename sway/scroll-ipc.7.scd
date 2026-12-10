@@ -375,6 +375,9 @@ node and will have the following properties:
 |- sticky
 :  boolean
 :  Whether the node is sticky (shows on all workspaces)
+|- floating_on_top
+:  boolean
+:  Whether the node stays on top of regular floating windows when it is floating
 |- marks
 :  array
 :  List of marks assigned to the node
