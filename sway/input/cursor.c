@@ -357,14 +357,15 @@ void pointer_motion(struct sway_cursor *cursor, uint32_t time_msec,
 			return;
 		}
 
+		const double scale = screen_to_surface_scale(surface);
 		double sx_confined, sy_confined;
-		if (!wlr_region_confine(&cursor->confine, sx, sy, sx + dx, sy + dy,
-				&sx_confined, &sy_confined)) {
+		if (!wlr_region_confine(&cursor->confine, sx, sy,
+				sx + scale * dx, sy + scale * dy, &sx_confined, &sy_confined)) {
 			return;
 		}
 
-		dx = sx_confined - sx;
-		dy = sy_confined - sy;
+		dx = (sx_confined - sx) / scale;
+		dy = (sy_confined - sy) / scale;
 	}
 
 	wlr_cursor_move(cursor->cursor, device, dx, dy);
