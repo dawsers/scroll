@@ -58,9 +58,11 @@ struct sway_node *node_at_coords(
 	}
 
 	struct sway_output *output = output_for_coords(lx, ly);
+	struct wlr_pointer_constraint_v1 *constraint = seat->cursor->active_constraint;
 	struct sway_scene_node_at_query query = {
 		.workspace = workspace,
 		.wlr_output = output ? output->wlr_output : NULL,
+		.constraint_surface = constraint ? constraint->surface : NULL,
 	};
 
 	struct wlr_scene_node *scene_node = wlr_scene_node_at(&root->layer_tree->node,
@@ -362,6 +364,15 @@ void pointer_motion(struct sway_cursor *cursor, uint32_t time_msec,
 		if (!wlr_region_confine(&cursor->confine, sx, sy,
 				sx + scale * dx, sy + scale * dy, &sx_confined, &sy_confined)) {
 			return;
+		}
+		// Rounding can decide the position is just outside of the surface,
+		// add EPSILON to move it inside
+		const double EPSILON = 1e-6;
+		if (sx_confined == floor(sx_confined)) {
+			sx_confined += EPSILON;
+		}
+		if (sy_confined == floor(sy_confined)) {
+			sy_confined += EPSILON;
 		}
 
 		dx = (sx_confined - sx) / scale;

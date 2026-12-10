@@ -28,6 +28,8 @@ struct sway_scene_node_at_query {
 	struct sway_workspace *workspace;
 	// output at the query point, or NULL if there is none
 	struct wlr_output *wlr_output;
+	// surface the pointer is confined or locked to, or NULL
+	struct wlr_surface *constraint_surface;
 
 	// Cached data from nodes above, affecting the current one
 	struct sway_scene_node_at_inherited inherited;
