@@ -1144,36 +1144,66 @@ static void read_surface_strut_partial(struct wlr_xwm *xwm,
 static void read_surface_net_wm_state(struct wlr_xwm *xwm,
 		struct wlr_xwayland_surface *xsurface,
 		xcb_get_property_reply_t *reply) {
-	xsurface->fullscreen = 0;
+	enum {
+		STATE_MODAL = 1 << 0,
+		STATE_FULLSCREEN = 1 << 1,
+		STATE_MAXIMIZED_VERT = 1 << 2,
+		STATE_MAXIMIZED_HORZ = 1 << 3,
+		STATE_MINIMIZED = 1 << 4,
+		STATE_STICKY = 1 << 5,
+		STATE_SHADED = 1 << 6,
+		STATE_SKIP_TASKBAR = 1 << 7,
+		STATE_SKIP_PAGER = 1 << 8,
+		STATE_ABOVE = 1 << 9,
+		STATE_BELOW = 1 << 10,
+		STATE_DEMANDS_ATTENTION = 1 << 11,
+	};
+
 	const xcb_atom_t *atoms = xcb_get_property_value(reply);
 	uint32_t atoms_len = xcb_get_property_value_length(reply) / sizeof(atoms[0]);
+	uint32_t states = 0;
+
 	for (uint32_t i = 0; i < atoms_len; i++) {
-		if (atoms[i] == xwm->atoms[NET_WM_STATE_MODAL]) {
-			xsurface->modal = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_FULLSCREEN]) {
-			xsurface->fullscreen = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_MAXIMIZED_VERT]) {
-			xsurface->maximized_vert = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_MAXIMIZED_HORZ]) {
-			xsurface->maximized_horz = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_HIDDEN]) {
-			xsurface->minimized = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_STICKY]) {
-			xsurface->sticky = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_SHADED]) {
-			xsurface->shaded = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_SKIP_TASKBAR]) {
-			xsurface->skip_taskbar = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_SKIP_PAGER]) {
-			xsurface->skip_pager = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_ABOVE]) {
-			xsurface->above = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_BELOW]) {
-			xsurface->below = true;
-		} else if (atoms[i] == xwm->atoms[NET_WM_STATE_DEMANDS_ATTENTION]) {
-			xsurface->demands_attention = true;
+		xcb_atom_t atom = atoms[i];
+		if (atom == xwm->atoms[NET_WM_STATE_MODAL]) {
+			states |= STATE_MODAL;
+		} else if (atom == xwm->atoms[NET_WM_STATE_FULLSCREEN]) {
+			states |= STATE_FULLSCREEN;
+		} else if (atom == xwm->atoms[NET_WM_STATE_MAXIMIZED_VERT]) {
+			states |= STATE_MAXIMIZED_VERT;
+		} else if (atom == xwm->atoms[NET_WM_STATE_MAXIMIZED_HORZ]) {
+			states |= STATE_MAXIMIZED_HORZ;
+		} else if (atom == xwm->atoms[NET_WM_STATE_HIDDEN]) {
+			states |= STATE_MINIMIZED;
+		} else if (atom == xwm->atoms[NET_WM_STATE_STICKY]) {
+			states |= STATE_STICKY;
+		} else if (atom == xwm->atoms[NET_WM_STATE_SHADED]) {
+			states |= STATE_SHADED;
+		} else if (atom == xwm->atoms[NET_WM_STATE_SKIP_TASKBAR]) {
+			states |= STATE_SKIP_TASKBAR;
+		} else if (atom == xwm->atoms[NET_WM_STATE_SKIP_PAGER]) {
+			states |= STATE_SKIP_PAGER;
+		} else if (atom == xwm->atoms[NET_WM_STATE_ABOVE]) {
+			states |= STATE_ABOVE;
+		} else if (atom == xwm->atoms[NET_WM_STATE_BELOW]) {
+			states |= STATE_BELOW;
+		} else if (atom == xwm->atoms[NET_WM_STATE_DEMANDS_ATTENTION]) {
+			states |= STATE_DEMANDS_ATTENTION;
 		}
 	}
+
+	xsurface->modal = states & STATE_MODAL;
+	xsurface->fullscreen = states & STATE_FULLSCREEN;
+	xsurface->maximized_vert = states & STATE_MAXIMIZED_VERT;
+	xsurface->maximized_horz = states & STATE_MAXIMIZED_HORZ;
+	xsurface->minimized = states & STATE_MINIMIZED;
+	xsurface->sticky = states & STATE_STICKY;
+	xsurface->shaded = states & STATE_SHADED;
+	xsurface->skip_taskbar = states & STATE_SKIP_TASKBAR;
+	xsurface->skip_pager = states & STATE_SKIP_PAGER;
+	xsurface->above = states & STATE_ABOVE;
+	xsurface->below = states & STATE_BELOW;
+	xsurface->demands_attention = states & STATE_DEMANDS_ATTENTION;
 }
 
 char *xwm_get_atom_name(struct wlr_xwm *xwm, xcb_atom_t atom) {
