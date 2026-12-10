@@ -77,7 +77,10 @@ static struct cmd_results *cycle_size_floating(enum sway_layout_axis axis, int i
 		current->pending.x -= 0.5 * grow_width;
 		current->pending.width = width;
 		current->pending.content_x -= 0.5 * grow_width;
-		current->pending.content_width += grow_width;
+		if (current->view) {
+			current->pending.content_width +=
+				view_layout_to_surface(current->view, grow_width);
+		}
 	} else {
 		const double fraction = current->pending.height / workspace->height;
 		const double new_fraction = get_closest_fraction(fraction, layout_get_heights(output), inc);
@@ -87,7 +90,10 @@ static struct cmd_results *cycle_size_floating(enum sway_layout_axis axis, int i
 		current->pending.y -= 0.5 * grow_height;
 		current->pending.height = height;
 		current->pending.content_y -= 0.5 * grow_height;
-		current->pending.content_height += grow_height;
+		if (current->view) {
+			current->pending.content_height +=
+				view_layout_to_surface(current->view, grow_height);
+		}
 	}
 
 	transaction_set_animation(ANIMATION_WINDOW_SIZE);

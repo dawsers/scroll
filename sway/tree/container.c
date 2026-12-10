@@ -933,10 +933,12 @@ static void floating_natural_resize(struct sway_container *con) {
 		con->pending.height = fmax(min_height, fmin(con->pending.height, max_height));
 	} else {
 		struct sway_view *view = con->view;
-		con->pending.content_width =
-			fmax(min_width, fmin(view->natural_width, max_width));
-		con->pending.content_height =
-			fmax(min_height, fmin(view->natural_height, max_height));
+		con->pending.content_width = fmax(
+			ceil(view_layout_to_surface(view, min_width)),
+			fmin(view->natural_width, floor(view_layout_to_surface(view, max_width))));
+		con->pending.content_height = fmax(
+			ceil(view_layout_to_surface(view, min_height)),
+			fmin(view->natural_height, floor(view_layout_to_surface(view, max_height))));
 		container_set_geometry_from_content(con);
 	}
 }
@@ -949,8 +951,10 @@ static void floating_workspace_box(struct sway_container *con, struct wlr_fbox *
 
 static void floating_centered_position(struct sway_container *con,
 		const struct wlr_box *output_box, double *x, double *y) {
-	const double width = con->view ? con->pending.content_width : con->pending.width;
-	const double height = con->view ? con->pending.content_height : con->pending.height;
+	const double width = con->view ?
+		view_surface_to_layout(con->view, con->pending.content_width) : con->pending.width;
+	const double height = con->view ?
+		view_surface_to_layout(con->view, con->pending.content_height) : con->pending.height;
 	struct wlr_fbox box;
 	floating_workspace_box(con, &box);
 	if (width > box.width || height > box.height) {
@@ -1040,8 +1044,8 @@ void container_floating_set_default_size(struct sway_container *con) {
 		con->pending.width = width;
 		con->pending.height = height;
 	} else {
-		con->pending.content_width = width;
-		con->pending.content_height = height;
+		con->pending.content_width = view_layout_to_surface(con->view, width);
+		con->pending.content_height = view_layout_to_surface(con->view, height);
 		container_set_geometry_from_content(con);
 	}
 }
@@ -1187,11 +1191,10 @@ void container_set_geometry_from_content(struct sway_container *con) {
 			container_titlebar_height() : 0;
 		top += border_width;
 	}
-	float scale = view_is_content_scaled(con->view) ? view_get_content_scale(con->view) : 1.0f;
 	con->pending.x = con->pending.content_x - border_width;
 	con->pending.y = con->pending.content_y - top;
-	con->pending.width = scale * con->pending.content_width + border_width * 2;
-	con->pending.height = top + scale * con->pending.content_height + border_width;
+	con->pending.width = view_surface_to_layout(con->view, con->pending.content_width) + border_width * 2;
+	con->pending.height = top + border_width + view_surface_to_layout(con->view, con->pending.content_height);
 	node_set_dirty(&con->node);
 }
 

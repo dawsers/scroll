@@ -271,6 +271,16 @@ const char *view_get_shell(struct sway_view *view);
 void view_get_constraints(struct sway_view *view, double *min_width,
 		double *max_width, double *min_height, double *max_height);
 
+/**
+ * Returns the geometry (box) used to configure a view.
+ * The box sizes in surface units and, for Xwayland views, the position in the
+ * coordinates of the X server.
+ * `lx`, `ly` are the position of the content in layout units, `width` and
+ * `height` its size in surface units.
+ */
+void view_get_configure_box(struct sway_view *view, double lx, double ly,
+	double width, double height, struct wlr_box *box);
+
 uint32_t view_configure(struct sway_view *view, double lx, double ly, double width,
 	double height);
 
@@ -402,6 +412,15 @@ bool view_can_tear(struct sway_view *view);
 void view_set_content_scale(struct sway_view *view, float scale);
 
 float view_get_content_scale(struct sway_view *view);
+
+/**
+ * Surface units per layout unit of the content of the view
+ */
+double view_get_surface_units(struct sway_view *view);
+
+double view_layout_to_surface(struct sway_view *view, double length);
+
+double view_surface_to_layout(struct sway_view *view, double length);
 
 void view_reset_content_scale(struct sway_view *view);
 

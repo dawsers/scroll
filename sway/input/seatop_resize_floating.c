@@ -103,6 +103,10 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 		double view_min_width, view_max_width, view_min_height, view_max_height;
 		view_get_constraints(con->view, &view_min_width, &view_max_width,
 				&view_min_height, &view_max_height);
+		view_min_width = view_surface_to_layout(con->view, view_min_width);
+		view_max_width = view_surface_to_layout(con->view, view_max_width);
+		view_min_height = view_surface_to_layout(con->view, view_min_height);
+		view_max_height = view_surface_to_layout(con->view, view_max_height);
 		width = fmin(width, view_max_width - border_width);
 		width = fmax(width, view_min_width + border_width);
 		width = fmax(width, 1);
@@ -149,8 +153,12 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 
 	con->pending.content_x += relative_grow_x;
 	con->pending.content_y += relative_grow_y;
-	con->pending.content_width += relative_grow_width;
-	con->pending.content_height += relative_grow_height;
+	if (con->view) {
+		con->pending.content_width +=
+			view_layout_to_surface(con->view, relative_grow_width);
+		con->pending.content_height +=
+			view_layout_to_surface(con->view, relative_grow_height);
+	}
 
 	arrange_container(con);
 	transaction_set_animation(ANIMATION_DISABLED);

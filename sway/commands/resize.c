@@ -59,6 +59,12 @@ static struct cmd_results *resize_adjust_floating(uint32_t axis,
 			&fmin_height, &fmax_height);
 	double min_width, max_width, min_height, max_height;
 	view_get_constraints(con->view, &min_width, &max_width,	&min_height, &max_height);
+	min_width = view_surface_to_layout(con->view, min_width);
+	max_width = view_surface_to_layout(con->view, max_width);
+	min_height = view_surface_to_layout(con->view, min_height);
+	max_height = view_surface_to_layout(con->view, max_height);
+	const double content_width = view_surface_to_layout(con->view, con->pending.content_width);
+	const double content_height = view_surface_to_layout(con->view, con->pending.content_height);
 	if (min_width < fmin_width) {
 		min_width = fmin_width;
 	}
@@ -72,15 +78,15 @@ static struct cmd_results *resize_adjust_floating(uint32_t axis,
 		max_height = fmax_height;
 	}
 
-	if (con->pending.content_width + grow_width < min_width) {
-		grow_width = min_width - con->pending.content_width;
-	} else if (con->pending.content_width + grow_width > max_width) {
-		grow_width = max_width - con->pending.content_width;
+	if (content_width + grow_width < min_width) {
+		grow_width = min_width - content_width;
+	} else if (content_width + grow_width > max_width) {
+		grow_width = max_width - content_width;
 	}
-	if (con->pending.content_height + grow_height < min_height) {
-		grow_height = min_height - con->pending.content_height;
-	} else if (con->pending.content_height + grow_height > max_height) {
-		grow_height = max_height - con->pending.content_height;
+	if (content_height + grow_height < min_height) {
+		grow_height = min_height - content_height;
+	} else if (content_height + grow_height > max_height) {
+		grow_height = max_height - content_height;
 	}
 	int grow_x = 0, grow_y = 0;
 
@@ -103,8 +109,8 @@ static struct cmd_results *resize_adjust_floating(uint32_t axis,
 
 	con->pending.content_x += grow_x;
 	con->pending.content_y += grow_y;
-	con->pending.content_width += grow_width;
-	con->pending.content_height += grow_height;
+	con->pending.content_width += view_layout_to_surface(con->view, grow_width);
+	con->pending.content_height += view_layout_to_surface(con->view, grow_height);
 
 	arrange_container(con);
 
@@ -300,8 +306,10 @@ static struct cmd_results *resize_set_floating(struct sway_container *con,
 
 	con->pending.content_x -= grow_width / 2;
 	con->pending.content_y -= grow_height / 2;
-	con->pending.content_width += grow_width;
-	con->pending.content_height += grow_height;
+	if (con->view) {
+		con->pending.content_width += view_layout_to_surface(con->view, grow_width);
+		con->pending.content_height += view_layout_to_surface(con->view, grow_height);
+	}
 
 	arrange_container(con);
 

@@ -65,8 +65,8 @@ static void popup_unconstrain(struct sway_xdg_popup *popup) {
 	double content_y = view->container->pending.content_y;
 	layout_transform_point(&transform, &content_x, &content_y);
 	struct wlr_box output_toplevel_sx_box = {
-		.x = (workspace->x - content_x + view->geometry.x) / scale,
-		.y = (workspace->y - content_y + view->geometry.y) / scale,
+		.x = (workspace->x - content_x) / scale + view->geometry.x,
+		.y = (workspace->y - content_y) / scale + view->geometry.y,
 		.width = workspace->width / scale,
 		.height = workspace->height / scale,
 	};

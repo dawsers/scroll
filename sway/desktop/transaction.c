@@ -380,18 +380,14 @@ static void scene_arrange_children(struct sway_workspace *workspace,
 
 static void map_to_configure(struct sway_view *view, double content_x, double content_y, double content_width,
 		double content_height, int *cx, int *cy, int *cw, int *ch) {
-	// We need to match what we did in view_configure()
-	const double x = round(content_x);
-	const double y = round(content_y);
-	*cx = x;
-	*cy = y;
-	*cw = round(content_x + content_width) - x;
-	*ch = round(content_y + content_height) - y;
-#if WLR_HAS_XWAYLAND
-	if (view->type == SWAY_VIEW_XWAYLAND) {
-		view_get_xwayland_position(view, x, y, cx, cy);
-	}
-#endif
+	// The same geometry as view_configure()
+	struct wlr_box box;
+	view_get_configure_box(view, content_x, content_y, content_width,
+		content_height, &box);
+	*cx = box.x;
+	*cy = box.y;
+	*cw = box.width;
+	*ch = box.height;
 }
 
 static void animation_update_container(struct sway_container *con) {

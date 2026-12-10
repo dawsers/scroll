@@ -940,11 +940,17 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 		.width = round(lx + width) - round(lx),
 		.height = round(ly + height) - round(ly)
 	};
+	const struct wlr_box bounds = {
+		.x = floor(lx),
+		.y = floor(ly),
+		.width = ceil(lx + width) - floor(lx),
+		.height = ceil(ly + height) - floor(ly)
+	};
 
 	pixman_region32_subtract(&node->visible, &node->visible, data->update_region);
 	pixman_region32_union(&node->visible, &node->visible, data->visible);
 	pixman_region32_intersect_rect(&node->visible, &node->visible,
-		box.x, box.y, box.width, box.height);
+		bounds.x, bounds.y, bounds.width, bounds.height);
 
 	scene_node_apply_tiling_visibility(node, data->outputs);
 	scene_node_apply_workspace_visibility(node);
@@ -2150,6 +2156,17 @@ static float get_luminance_multiplier(const struct wlr_color_luminances *src_lum
 	return (dst_lum->reference / src_lum->reference) * (src_lum->max / dst_lum->max);
 }
 
+// The part of a buffer that is drawn and its destination are rounded
+// separately, and can be one pixel apart. Instead of resizing the buffer by
+// that pixel, which would blur its content, we modify the clip
+static void compute_buffer_clip(double src_position, double *src_size,
+		int buffer_size, int dst_size) {
+	if (*src_size != dst_size && fabs(*src_size - dst_size) <= 1.0 &&
+			src_position + dst_size <= buffer_size) {
+		*src_size = dst_size;
+	}
+}
+
 static void scene_entry_render(struct render_list_entry *entry, const struct render_data *data) {
 	struct wlr_scene_node *node = entry->node;
 
@@ -2207,11 +2224,18 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_subtract(&opaque, &render_region, &opaque);
 
 	struct wlr_box dst_box = {
-		.x = round(dst_fbox.x),
-		.y = round(dst_fbox.y),
-		.width = round(dst_fbox.width),
-		.height = round(dst_fbox.height)
+		.x = floor(dst_fbox.x + 0.5),
+		.y = floor(dst_fbox.y + 0.5),
 	};
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		dst_box.width = round(dst_fbox.width);
+		dst_box.height = round(dst_fbox.height);
+	} else {
+		// Round the edges, not the size, so two nodes that share an edge on the
+		// layout share it on the output too
+		dst_box.width = (int)floor(dst_fbox.x + dst_fbox.width + 0.5) - dst_box.x;
+		dst_box.height = (int)floor(dst_fbox.y + dst_fbox.height + 0.5) - dst_box.y;
+	}
 
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:
@@ -2273,6 +2297,34 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			WLR_COLOR_TRANSFER_FUNCTION_SRGB, &srgb_lum);
 		float luminance_multiplier = get_luminance_multiplier(&src_lum, &srgb_lum);
 
+		struct wlr_fbox src_box = scene_buffer->src_box;
+		if (wlr_fbox_empty(&src_box)) {
+			src_box = (struct wlr_fbox){
+				.width = texture->width,
+				.height = texture->height,
+			};
+		}
+		switch (transform) {
+		case WL_OUTPUT_TRANSFORM_NORMAL:
+		case WL_OUTPUT_TRANSFORM_180:
+		case WL_OUTPUT_TRANSFORM_FLIPPED:
+		case WL_OUTPUT_TRANSFORM_FLIPPED_180:
+			compute_buffer_clip(src_box.x, &src_box.width, texture->width,
+				dst_box.width);
+			compute_buffer_clip(src_box.y, &src_box.height, texture->height,
+				dst_box.height);
+			break;
+		case WL_OUTPUT_TRANSFORM_90:
+		case WL_OUTPUT_TRANSFORM_270:
+		case WL_OUTPUT_TRANSFORM_FLIPPED_90:
+		case WL_OUTPUT_TRANSFORM_FLIPPED_270:
+			compute_buffer_clip(src_box.y, &src_box.height, texture->height,
+				dst_box.width);
+			compute_buffer_clip(src_box.x, &src_box.width, texture->width,
+				dst_box.height);
+			break;
+		}
+
 		bool swap_xy, flip_x, flip_y;
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_texture(data->render_pass, &(struct wlr_render_texture_options) {
@@ -2282,7 +2334,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.radius_top = round(scene_buffer->radius_top * data->scale * scale),
 			.radius_bottom = round(scene_buffer->radius_bottom * data->scale * scale),
 			.texture = texture,
-			.src_box = scene_buffer->src_box,
+			.src_box = src_box,
 			.dst_box = dst_box,
 			.transform = transform,
 			.clip = &render_region,

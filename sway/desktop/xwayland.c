@@ -64,8 +64,8 @@ static struct sway_view *get_node_coords(struct wlr_xwayland_surface *xsurface, 
 		if (!config->xwayland_output_scale && ws->output) {
 			struct wlr_output_layout_output *layout_o = wlr_output_layout_get(root->output_layout, ws->output->wlr_output);
 			const double wlr_scale = layout_o->output->scale;
-			xsurf_x = round(layout_o->x + (xsurface->x - layout_o->p_x) / wlr_scale);
-			xsurf_y = round(layout_o->y + (xsurface->y - layout_o->p_y) / wlr_scale);
+			xsurf_x = layout_o->x + (xsurface->x - layout_o->p_x) / wlr_scale;
+			xsurf_y = layout_o->y + (xsurface->y - layout_o->p_y) / wlr_scale;
 			scale = scale > 0.0 ? scale * wlr_scale : wlr_scale;
 		} else {
 			xsurf_x = xsurface->x;
@@ -89,8 +89,8 @@ static struct sway_view *get_node_coords(struct wlr_xwayland_surface *xsurface, 
 			if (output) {
 				struct wlr_output_layout_output *layout_o = wlr_output_layout_get(root->output_layout, output);
 				const double wlr_scale = layout_o->output->scale;
-				xsurf_x = round(layout_o->x + (xsurface->x - layout_o->p_x) / wlr_scale);
-				xsurf_y = round(layout_o->y + (xsurface->y - layout_o->p_y) / wlr_scale);
+				xsurf_x = layout_o->x + (xsurface->x - layout_o->p_x) / wlr_scale;
+				xsurf_y = layout_o->y + (xsurface->y - layout_o->p_y) / wlr_scale;
 			}
 		}
 		x = xsurf_x;
@@ -142,8 +142,7 @@ static void unmanaged_handle_map(struct wl_listener *listener, void *data) {
 		wlr_scene_node_info_set_workspace(&surface->surface_scene->buffer->node,
 			layout_overview_workspaces_enabled() ? workspace : NULL);
 
-		wlr_scene_node_set_position(&surface->surface_scene->buffer->node,
-			round(x), round(y));
+		wlr_scene_node_set_position(&surface->surface_scene->buffer->node, x, y);
 
 		wl_signal_add(&xsurface->events.set_geometry, &surface->set_geometry);
 		surface->set_geometry.notify = unmanaged_handle_set_geometry;
@@ -363,8 +362,8 @@ void view_get_xwayland_position(struct sway_view *view, double lx, double ly,
 	// X11 positions are 16 bit. Limit infinite canvas coordinates for X11 views
 	lx = fmax(INT16_MIN, fmin(INT16_MAX, lx));
 	ly = fmax(INT16_MIN, fmin(INT16_MAX, ly));
-	*x = round(lx);
-	*y = round(ly);
+	*x = floor(lx + 0.5);
+	*y = floor(ly + 0.5);
 }
 
 static uint32_t configure(struct sway_view *view, double lx, double ly, int width,
@@ -381,9 +380,8 @@ static uint32_t configure(struct sway_view *view, double lx, double ly, int widt
 		return 0;
 	}
 
-	int x, y;
-	view_get_xwayland_position(view, lx, ly, &x, &y);
-	wlr_xwayland_surface_configure(xsurface, x, y, width, height);
+	// The positions are already corrected by view_get_configure_box()
+	wlr_xwayland_surface_configure(xsurface, lx, ly, width, height);
 
 	// xwayland doesn't give us a serial for the configure
 	return 0;

@@ -633,8 +633,8 @@ static void ipc_json_describe_view(struct sway_container *c, json_object *object
 	struct wlr_box window_box = {
 		c->pending.content_x - c->pending.x,
 		has_titlebar ? 0 : c->pending.content_y - c->pending.y,
-		c->pending.content_width,
-		c->pending.content_height
+		round(view_surface_to_layout(c->view, c->pending.content_width)),
+		round(view_surface_to_layout(c->view, c->pending.content_height))
 	};
 
 	json_object_object_add(object, "window_rect", ipc_json_create_rect(&window_box));
