@@ -98,7 +98,7 @@ static void xdg_imported_handle_set_parent_of(struct wl_client *client,
 	child->xdg_toplevel_set_parent.notify = handle_child_xdg_toplevel_set_parent;
 
 	if (!wlr_xdg_toplevel_set_parent(child_toplevel, toplevel)) {
-		wl_resource_post_error(toplevel->resource,
+		wl_resource_post_error(child_toplevel->resource,
 			XDG_TOPLEVEL_ERROR_INVALID_PARENT,
 			"a toplevel cannot be a parent of itself or its ancestor");
 		free(child);
