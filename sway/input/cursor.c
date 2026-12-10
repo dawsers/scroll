@@ -319,13 +319,32 @@ void cursor_unhide(struct sway_cursor *cursor) {
 	wl_event_source_timer_update(cursor->hide_source, cursor_get_timeout(cursor));
 }
 
+// Surface pixels per screen pixel, to convert pointer motion to the
+// coordinates of the surface, the same way scene_node_at() does
+static double screen_to_surface_scale(struct wlr_surface *surface) {
+	struct sway_view *view = surface ? view_from_wlr_surface(surface) : NULL;
+	double scale = view ? view_get_total_scale(view) :
+		view_get_surface_content_scale(surface);
+	if (scale <= 0.0) {
+		scale = 1.0;
+	}
+	if (view && view->container) {
+		scale *= layout_overview_workspaces_scale(view->container->pending.workspace);
+	}
+	return 1.0 / scale;
+}
+
 void pointer_motion(struct sway_cursor *cursor, uint32_t time_msec,
 		struct wlr_input_device *device, double dx, double dy,
 		double dx_unaccel, double dy_unaccel) {
+	// Relative motion is in surface coordinates, like wl_pointer.motion
+	const double relative_scale = screen_to_surface_scale(
+		cursor->seat->wlr_seat->pointer_state.focused_surface);
 	wlr_relative_pointer_manager_v1_send_relative_motion(
 		server.relative_pointer_manager,
 		cursor->seat->wlr_seat, (uint64_t)time_msec * 1000,
-		dx, dy, dx_unaccel, dy_unaccel);
+		relative_scale * dx, relative_scale * dy,
+		relative_scale * dx_unaccel, relative_scale * dy_unaccel);
 
 	// Only apply pointer constraints to real pointer input.
 	if (cursor->active_constraint && device->type == WLR_INPUT_DEVICE_POINTER) {
