@@ -40,6 +40,7 @@ void focus_ring_next(struct sway_focus_ring *focus_ring,
 		return;
 	}
 	if (focus_ring->ring->length == 1) {
+		focus_ring->index = 0;
 		struct sway_view *view = focus_ring->ring->items[focus_ring->index];
 		focus_container(seat, view->container);
 		return;
@@ -62,6 +63,7 @@ void focus_ring_prev(struct sway_focus_ring *focus_ring,
 		return;
 	}
 	if (focus_ring->ring->length == 1) {
+		focus_ring->index = 0;
 		struct sway_view *view = focus_ring->ring->items[focus_ring->index];
 		focus_container(seat, view->container);
 		return;
