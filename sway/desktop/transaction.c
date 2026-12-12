@@ -1154,6 +1154,7 @@ static void scene_arrange_output(struct sway_output *output) {
 static void animate_output(struct sway_output *output) {
 	animate_layers(output);
 
+	bool background = false;
 	for (int i = 0; i < output->current.workspaces->length; i++) {
 		struct sway_workspace *child = output->current.workspaces->items[i];
 
@@ -1176,11 +1177,13 @@ static void animate_output(struct sway_output *output) {
 		if (fs) {
 			animate_workspace_floating(child);
 			animate_fullscreen(child->layers.fullscreen, fs, child);
+			background = true;
 		} else {
 			animate_workspace_tiling(child);
 			animate_workspace_floating(child);
 		}
 	}
+	wlr_scene_node_set_enabled(&output->fullscreen_background->node, background);
 }
 
 void arrange_popups(struct wlr_scene_tree *popups) {
