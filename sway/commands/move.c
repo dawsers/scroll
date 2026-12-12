@@ -337,11 +337,13 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 			layout_container_global_box(container, false, &box);
 			struct sway_output *new_output = output_in_direction(argv[1],
 					old_output, box.x, box.y);
-			if (!new_output || !new_output->current.active_workspace) {
+			struct sway_workspace *new_ws = new_output ?
+				output_get_active_workspace(new_output) : NULL;
+			if (!new_ws) {
 				return cmd_results_new(CMD_FAILURE,
 					"Can't find output with name/direction '%s'", argv[1]);
 			}
-			destination = &new_output->current.active_workspace->node;
+			destination = &new_ws->node;
 		}
 	} else if (strcasecmp(argv[0], "mark") == 0) {
 		struct sway_container *dest_con = container_find_mark(argv[1]);
