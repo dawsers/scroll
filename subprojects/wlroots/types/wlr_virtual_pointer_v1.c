@@ -79,7 +79,7 @@ static void virtual_pointer_button(struct wl_client *client,
 static void virtual_pointer_axis(struct wl_client *client,
 		struct wl_resource *resource, uint32_t time, uint32_t axis,
 		wl_fixed_t value) {
-	if (axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+	if (!wl_pointer_axis_is_valid(axis, 1)) {
 		wl_resource_post_error(resource,
 				ZWLR_VIRTUAL_POINTER_V1_ERROR_INVALID_AXIS,
 				"Invalid enumeration value %" PRIu32, axis);
@@ -143,7 +143,7 @@ static void virtual_pointer_axis_source(struct wl_client *client,
 
 static void virtual_pointer_axis_stop(struct wl_client *client,
 		struct wl_resource *resource, uint32_t time, uint32_t axis) {
-	if (axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+	if (!wl_pointer_axis_is_valid(axis, 1)) {
 		wl_resource_post_error(resource,
 				ZWLR_VIRTUAL_POINTER_V1_ERROR_INVALID_AXIS,
 				"Invalid enumeration value %" PRIu32, axis);
@@ -166,7 +166,7 @@ static void virtual_pointer_axis_stop(struct wl_client *client,
 static void virtual_pointer_axis_discrete(struct wl_client *client,
 		struct wl_resource *resource, uint32_t time, uint32_t axis,
 		wl_fixed_t value, int32_t discrete) {
-	if (axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+	if (!wl_pointer_axis_is_valid(axis, 1)) {
 		wl_resource_post_error(resource,
 				ZWLR_VIRTUAL_POINTER_V1_ERROR_INVALID_AXIS,
 				"Invalid enumeration value %" PRIu32, axis);
