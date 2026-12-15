@@ -469,6 +469,7 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO_KHR,
 		.semaphore = renderer->timeline_semaphore,
 		.value = stage_timeline_point,
+		.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT_KHR,
 	};
 	VkSubmitInfo2KHR stage_submit = {
 		.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2_KHR,
@@ -504,6 +505,7 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 		.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO_KHR,
 		.semaphore = renderer->timeline_semaphore,
 		.value = render_timeline_point,
+		.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT_KHR,
 	};
 	if (renderer->dev->implicit_sync_interop || pass->signal_timeline != NULL) {
 		if (render_cb->binary_semaphore == VK_NULL_HANDLE) {
@@ -526,6 +528,7 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 		render_signal[render_signal_len++] = (VkSemaphoreSubmitInfoKHR){
 			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO_KHR,
 			.semaphore = render_cb->binary_semaphore,
+			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT_KHR,
 		};
 	}
 
