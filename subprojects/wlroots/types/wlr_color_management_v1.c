@@ -540,6 +540,7 @@ static void image_desc_creator_params_handle_create(struct wl_client *client,
 	// primary color volume
 
 	image_desc_create_ready(params->manager, params_resource, id, &params->data, false);
+	wl_resource_destroy(params_resource);
 }
 
 static void image_desc_creator_params_handle_set_tf_named(struct wl_client *client,
