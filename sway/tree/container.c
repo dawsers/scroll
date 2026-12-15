@@ -1549,7 +1549,8 @@ void container_floating_update_workspace(struct sway_container *con) {
 	} else {
 		new_workspace =	output_get_active_workspace(new_output);
 	}
-	if (new_workspace && old_workspace != new_workspace) {
+	if (new_workspace && old_workspace != new_workspace &&
+			old_workspace != workspace_get_base(new_workspace)) {
 		// The workspace transforms are different, update the positions
 		container_floating_rebase(con, old_workspace, new_workspace);
 		container_detach(con);
@@ -2127,6 +2128,10 @@ void container_add_child(struct sway_container *parent,
 
 void container_detach(struct sway_container *child) {
 	struct sway_workspace *old_workspace = child->pending.workspace;
+	if (old_workspace && old_workspace->special) {
+		// For workspace_special_close_on_empty
+		old_workspace->special_lost_container = true;
+	}
 	// Clear the workspace's fullscreen pointer if the detached container is the
 	// active fullscreen container or an ancestor of it.
 	if (old_workspace && old_workspace->fullscreen &&

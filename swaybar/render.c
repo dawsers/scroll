@@ -752,7 +752,16 @@ static enum hotspot_event_handling workspace_hotspot_callback(
 		// to block it from falling through to a binding in the bar
 		return HOTSPOT_IGNORE;
 	}
-	ipc_send_workspace_command(output->bar, (const char *)data);
+	const char *name = data;
+	struct swaybar_workspace *ws;
+	wl_list_for_each(ws, &output->workspaces, link) {
+		if (ws->special && ws->visible && strcmp(ws->name, name) == 0) {
+			// The button of a special workspace that is on screen hides it
+			ipc_send_workspace_special_hide_command(output->bar, name);
+			return HOTSPOT_IGNORE;
+		}
+	}
+	ipc_send_workspace_command(output->bar, name);
 	return HOTSPOT_IGNORE;
 }
 

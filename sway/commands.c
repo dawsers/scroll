@@ -116,6 +116,12 @@ static const struct cmd_handler handlers[] = {
 	{ "virtual_output", cmd_virtual_output },
 	{ "workspace", cmd_workspace },
 	{ "workspace_auto_back_and_forth", cmd_ws_auto_back_and_forth },
+	{ "workspace_special_close_on_empty", cmd_workspace_special_close_on_empty },
+	{ "workspace_special_dim_color", cmd_workspace_special_dim_color },
+	{ "workspace_special_hide_on_switch", cmd_workspace_special_hide_on_switch },
+	{ "workspace_special_ipc", cmd_workspace_special_ipc },
+	{ "workspace_special_next_prev", cmd_workspace_special_next_prev },
+	{ "workspace_special_slide", cmd_workspace_special_slide },
 	{ "workspace_switch_wrapping", cmd_workspace_switch_wrapping },
 	{ "xdg_activation_force", cmd_xdg_activation_force },
 };
@@ -215,6 +221,7 @@ static const struct cmd_handler command_handlers[] = {
 	{ "trailmark", cmd_trailmark },
 	{ "unmark", cmd_unmark },
 	{ "urgent", cmd_urgent },
+	{ "workspace_special", cmd_workspace_special },
 };
 
 static int handler_compare(const void *_a, const void *_b) {

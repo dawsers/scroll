@@ -100,6 +100,12 @@ layout_heights [0.33333333 0.5 0.666666667 1.0]
 # center_horizontal_if_fits true
 # center_vertical_if_fits true
 # workspace_next_on_output_create_empty true
+# workspace_special_dim_color #00000080
+# workspace_special_close_on_empty yes
+# workspace_special_hide_on_switch no
+# workspace_special_next_prev regular
+# workspace_special_slide top
+# workspace_special_ipc no
 # workspace_switch_wrapping true
 # xwayland_output_scale true
 # focus_wrapping no
@@ -124,6 +130,7 @@ animations {
     window_move yes 300 var 3 [ 0.215 0.61 0.355 1 ] off 0.05 6 [0 0.6 0.4 0 1 0 0.4 -0.6 1 -0.6]
     window_size yes spring 500 1
     workspace_switch yes 500 var simple [ 0.215 0.61 0.355 1 ]
+    workspace_special yes 300 var simple [ 0.215 0.61 0.355 1 ]
     window_fullscreen yes 500 var simple [ 0.3 0.5 0.4 1 ]
     jump yes 500 var simple [ 0.215 0.61 0.355 1 ]
     layer_shell yes 300 var 3 [ 0 0 1 1 ]
@@ -431,6 +438,15 @@ bindsym  $mod+Shift+slash mode "filter"
     bindsym --no-repeat $mod+Alt+z scratchpad jump
 
     bindsym $mod+Ctrl+z workspace back_and_forth
+
+#
+# Special workspaces:
+#
+    # Show/hide the current special workspace, or creates one if there is none
+    # bindsym $mod+z workspace_special toggle
+    # Send the focused window to special:special, the special workspace that
+    # is created when you have none
+    # bindsym $mod+Shift+z move container to workspace special:special
 
 #
 # Mode modifiers

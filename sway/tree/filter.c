@@ -22,7 +22,7 @@ static bool workspace_is_active(struct sway_workspace *workspace) {
 	}
 	if (workspace->virtual_output) {
 		return virtual_output_is_visible(workspace->virtual_output) &&
-			virtual_output_get_active_workspace(workspace->virtual_output) == workspace;
+			workspace_virtual_output_shows(workspace);
 	}
 	return output->current.active_workspace == workspace;
 }

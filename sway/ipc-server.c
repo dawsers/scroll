@@ -300,6 +300,10 @@ static void ipc_send_event(const char *json_string, enum ipc_command_type event)
 
 void ipc_event_workspace(struct sway_workspace *old,
 		struct sway_workspace *new, const char *change) {
+	if (!config->workspace_special_ipc &&
+			((old && old->special) || (new && new->special))) {
+		return;
+	}
 	// Lua callbacks
 	lua_execute_ipc_workspace_cbs(old, new, change);
 
@@ -609,11 +613,17 @@ void ipc_client_disconnect(struct ipc_client *client) {
 
 static void ipc_get_workspaces_callback(struct sway_workspace *workspace,
 		void *data) {
+	if (workspace->special && !config->workspace_special_ipc) {
+		return;
+	}
 	json_object *workspace_json = ipc_json_describe_node(&workspace->node);
 	// override the default focused indicator because
 	// it's set differently for the get_workspaces reply
 	struct sway_seat *seat = input_manager_get_default_seat();
 	struct sway_workspace *focused_ws = seat_get_focused_workspace(seat);
+	if (!config->workspace_special_ipc) {
+		focused_ws = workspace_get_base(focused_ws);
+	}
 	bool focused = workspace == focused_ws;
 	json_object_object_del(workspace_json, "focused");
 	json_object_object_add(workspace_json, "focused",

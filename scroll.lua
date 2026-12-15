@@ -604,6 +604,15 @@ function scroll.workspace_get_height(workspace) end
 function scroll.workspace_get_pin(workspace) end
 
 ---
+--- Returns true if the workspace is a special workspace, false if it is not,
+--- or nil if the workspace does not exist.
+---
+--- @param workspace integer
+---
+--- @return boolean|nil
+function scroll.workspace_get_special(workspace) end
+
+---
 --- Returns the workspace's output ID, or nil if none.
 ---
 --- @param workspace integer

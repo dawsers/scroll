@@ -28,6 +28,7 @@ enum sway_layer_shell_type {
 struct sway_output_state {
 	list_t *workspaces;
 	struct sway_workspace *active_workspace;
+	struct sway_workspace *base_workspace; // regular workspace of the active vo
 	bool workspace_switch_animated;
 };
 
@@ -37,7 +38,12 @@ struct sway_output {
 	struct {
 		struct wlr_scene_tree *shell_background;
 		struct wlr_scene_tree *shell_bottom;
+		// Bottom layer surfaces that reserve space (above special workspaces)
+		struct wlr_scene_tree *shell_bottom_exclusive;
 		struct wlr_scene_tree *tiling;
+		// Full screen of the base workspaces when covered by a special workspace
+		struct wlr_scene_tree *fullscreen_base;
+		struct wlr_scene_tree *special;
 		struct wlr_scene_tree *fullscreen;
 		struct wlr_scene_tree *shell_top;
 		struct wlr_scene_tree *shell_overlay;
@@ -181,5 +187,11 @@ void output_layer_shell_enable(struct sway_output *output, uint32_t mask);
 
 // Damage whole output
 void output_damage_whole(struct sway_output *output);
+
+
+// Returns the trees of the output's layer shell surfaces, from top to bottom
+#define OUTPUT_LAYER_SHELL_TREES 5
+void output_layer_shell_trees(struct sway_output *output,
+		struct wlr_scene_tree *trees[static OUTPUT_LAYER_SHELL_TREES]);
 
 #endif

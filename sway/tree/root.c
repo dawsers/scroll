@@ -53,6 +53,11 @@ struct sway_root *root_create(struct wl_display *wl_display) {
 	root->layers.tiling = alloc_scene_tree(root->layer_tree, &failed);
 	root->layers.floating = alloc_scene_tree(root->layer_tree, &failed);
 	root->layers.floating_top = alloc_scene_tree(root->layer_tree, &failed);
+	root->layers.fullscreen_base = alloc_scene_tree(root->layer_tree, &failed);
+	root->layers.special = alloc_scene_tree(root->layer_tree, &failed);
+	root->layers.special_floating = alloc_scene_tree(root->layer_tree, &failed);
+	root->layers.special_floating_top = alloc_scene_tree(root->layer_tree, &failed);
+	root->layers.shell_bottom_exclusive = alloc_scene_tree(root->layer_tree, &failed);
 	root->layers.shell_top = alloc_scene_tree(root->layer_tree, &failed);
 	root->layers.fullscreen = alloc_scene_tree(root->layer_tree, &failed);
 	root->layers.fullscreen_global = alloc_scene_tree(root->layer_tree, &failed);

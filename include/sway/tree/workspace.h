@@ -23,6 +23,9 @@ struct sway_workspace_state {
 
 	struct sway_container *focused_inactive_child;
 	bool focused;
+
+	// Virtual output showing the special workspace, or NULL if it is hidden
+	struct sway_virtual_output *special_vo;
 };
 
 // Axis chosen to pan the scrolling gesture
@@ -38,6 +41,7 @@ struct sway_workspace {
 	struct {
 		struct wlr_scene_tree *tiling;
 		struct wlr_scene_tree *fullscreen;
+		struct wlr_scene_rect *dim; // dimming rectangle for special workspaces
 	} layers;
 
 	struct sway_container *fullscreen;
@@ -60,6 +64,9 @@ struct sway_workspace {
 	list_t *tiling;             // struct sway_container
 	list_t *output_priority;
 	bool urgent;
+
+	bool special;
+	bool special_lost_container; // for workspace_special_close_empty
 
 	struct {
 		double x, y;
@@ -134,6 +141,45 @@ struct sway_workspace *workspace_output_prev(struct sway_workspace *current);
 struct sway_workspace *workspace_prev(struct sway_workspace *current);
 
 bool workspace_is_visible(struct sway_workspace *ws);
+
+/**
+ * Special workspaces
+ */
+#define WORKSPACE_SPECIAL_PREFIX "special:"
+
+bool workspace_name_is_special(const char *name);
+
+struct sway_workspace *workspace_get_base(struct sway_workspace *ws);
+
+bool workspace_is_under_special(struct sway_workspace *ws);
+
+/**
+ * Returns whether `ws` is either a currently displayed special workspace
+ * or the base workspace for its virtual output. The virtual output
+ * doesn't need to be visible.
+ */
+bool workspace_virtual_output_shows(struct sway_workspace *ws);
+
+bool workspace_list_has_regular(list_t *workspaces);
+
+void workspace_special_show(struct sway_workspace *ws);
+
+void workspace_special_hide(struct sway_workspace *ws);
+
+struct sway_workspace *workspace_special_get_current(void);
+
+void workspace_special_close_empty(void);
+
+/**
+ * Start a special workspace animation. Called at transaction time.
+ */
+void workspace_special_slide(struct sway_workspace *ws, bool in,
+		struct sway_animation_spec *spec, struct sway_animation_group *group);
+
+/**
+ * How much of the special workspace is on screen while it slides (0 to 1)
+ */
+double workspace_special_slide_fraction(struct sway_workspace *ws);
 
 // Like workspace_is_visible(), but ignoring workspace switch animations.
 // Used to report workspace visible state to clients (IPC, ext-workspace).

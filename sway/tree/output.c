@@ -40,6 +40,9 @@ static void restore_workspaces(struct sway_output *output) {
 		for (int j = 0; j < other->workspaces->length; j++) {
 			struct sway_workspace *ws = other->workspaces->items[j];
 			struct sway_virtual_output *vo;
+			if (ws->special) {
+				continue;
+			}
 			if (workspace_output_get_highest_available(ws, &vo) == output) {
 				workspace_detach(ws);
 				virtual_output_attach_workspace(vo, ws);
@@ -89,11 +92,16 @@ static void destroy_scene_layers(struct sway_output *output) {
 	wlr_scene_node_destroy(&output->fullscreen_background->node);
 
 	scene_node_disown_children(output->layers.tiling);
+	scene_node_disown_children(output->layers.fullscreen_base);
+	scene_node_disown_children(output->layers.special);
 	scene_node_disown_children(output->layers.fullscreen);
 
 	wlr_scene_node_destroy(&output->layers.shell_background->node);
 	wlr_scene_node_destroy(&output->layers.shell_bottom->node);
+	wlr_scene_node_destroy(&output->layers.shell_bottom_exclusive->node);
 	wlr_scene_node_destroy(&output->layers.tiling->node);
+	wlr_scene_node_destroy(&output->layers.fullscreen_base->node);
+	wlr_scene_node_destroy(&output->layers.special->node);
 	wlr_scene_node_destroy(&output->layers.fullscreen->node);
 	wlr_scene_node_destroy(&output->layers.shell_top->node);
 	wlr_scene_node_destroy(&output->layers.shell_overlay->node);
@@ -107,8 +115,12 @@ struct sway_output *output_create(struct wlr_output *wlr_output) {
 	bool failed = false;
 	output->layers.shell_background = alloc_scene_tree(root->staging, &failed);
 	output->layers.shell_bottom = alloc_scene_tree(root->staging, &failed);
+	output->layers.shell_bottom_exclusive = alloc_scene_tree(root->staging, &failed);
 	output->layers.tiling = alloc_scene_tree(root->staging, &failed);
 	output->layers.tiling->node.info.wlr_output = wlr_output;
+	output->layers.fullscreen_base = alloc_scene_tree(root->staging, &failed);
+	output->layers.special = alloc_scene_tree(root->staging, &failed);
+	output->layers.special->node.info.wlr_output = wlr_output;
 	output->layers.fullscreen = alloc_scene_tree(root->staging, &failed);
 	output->layers.shell_top = alloc_scene_tree(root->staging, &failed);
 	output->layers.shell_overlay = alloc_scene_tree(root->staging, &failed);
@@ -165,7 +177,7 @@ void output_enable(struct sway_output *output) {
 	virtual_outputs_apply_config();
 	restore_workspaces(output);
 
-	if (!output->workspaces->length) {
+	if (!workspace_list_has_regular(output->workspaces)) {
 		// Create workspace
 		char *ws_name = workspace_next_name(wlr_output->name);
 		sway_log(SWAY_DEBUG, "Creating default workspace %s", ws_name);
@@ -409,6 +421,11 @@ static int sort_workspace_cmp_qsort(const void *_a, const void *_b) {
 	struct sway_workspace *a = *(void **)_a;
 	struct sway_workspace *b = *(void **)_b;
 
+	if (a->special || b->special) {
+		// Place special workspaces after regular ones, sorted by name
+		return a->special && b->special ? strcasecmp(a->name, b->name) :
+			a->special ? 1 : -1;
+	}
 	if (isdigit(a->name[0]) && isdigit(b->name[0])) {
 		int a_num = strtol(a->name, NULL, 10);
 		int b_num = strtol(b->name, NULL, 10);
@@ -471,4 +488,13 @@ enum sway_container_layout output_get_default_layout(
 		return L_VERT;
 	}
 	return L_HORIZ;
+}
+
+void output_layer_shell_trees(struct sway_output *output,
+		struct wlr_scene_tree *trees[static OUTPUT_LAYER_SHELL_TREES]) {
+	trees[0] = output->layers.shell_overlay;
+	trees[1] = output->layers.shell_top;
+	trees[2] = output->layers.shell_bottom_exclusive;
+	trees[3] = output->layers.shell_bottom;
+	trees[4] = output->layers.shell_background;
 }

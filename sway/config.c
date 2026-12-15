@@ -299,6 +299,12 @@ static void config_defaults(struct sway_config *config) {
 	config->cursor_shake_magnify = false;
 	config->cursor_shake_magnify_sensitivity = 0.5;
 	config->workspace_next_on_output_create_empty = true;
+	color_to_rgba(config->workspace_special_dim_color, 0x00000080);
+	config->workspace_special_close_on_empty = true;
+	config->workspace_special_hide_on_switch = false;
+	config->workspace_special_ipc = false;
+	config->workspace_special_next_prev = WORKSPACE_SPECIAL_NEXT_PREV_REGULAR;
+	config->workspace_special_slide = WORKSPACE_SPECIAL_SLIDE_TOP;
 	config->xwayland_output_scale = true;
 	config->xdg_activation_force = false;
 	config->scratchpad_minimize = false;

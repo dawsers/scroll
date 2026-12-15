@@ -34,6 +34,7 @@ struct sway_root {
 	// 	- tiling
 	// 	- floating
 	// 	- floating on top
+	// 	- special workspaces
 	// 	- fullscreen stuff
 	// 	- seat stuff
 	// 	- ext_session_lock
@@ -55,6 +56,11 @@ struct sway_root {
 		struct wlr_scene_tree *tiling;
 		struct wlr_scene_tree *floating;
 		struct wlr_scene_tree *floating_top;
+		struct wlr_scene_tree *fullscreen_base;
+		struct wlr_scene_tree *special;
+		struct wlr_scene_tree *special_floating;
+		struct wlr_scene_tree *special_floating_top;
+		struct wlr_scene_tree *shell_bottom_exclusive;
 		struct wlr_scene_tree *shell_top;
 		struct wlr_scene_tree *fullscreen;
 		struct wlr_scene_tree *fullscreen_global;

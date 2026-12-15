@@ -160,7 +160,14 @@ has the following properties:
 |- output
 :  string
 :  The name of the output that the workspace is on
+|- special
+:  boolean
+:  Whether it is a special workspace. A special workspace and the one below it
+   are both visible
 
+Special workspaces are only in the reply if *workspace_special_ipc* is _yes_
+(see *scroll*(5)). Otherwise, while a special workspace has focus, the
+workspace below it is the one reported as _focused_.
 
 *Example Reply:*
 ```
@@ -247,7 +254,11 @@ following properties:
    _180_, _270_, _flipped-90_, _flipped-180_, or _flipped-270_
 |- current_workspace
 :  string
-:  The workspace currently visible on the output or _null_ for disabled outputs
+:  The workspace currently visible on the output or _null_ for disabled outputs.
+   If there is a special workspace open, it is the workspace below
+|- special_workspace
+:  string
+:  The special workspace on top of _current_workspace_, or _null_
 |- modes
 :  array
 :  An array of supported mode objects. Each object contains _width_, _height_,
@@ -397,6 +408,9 @@ node and will have the following properties:
 :  string
 :  (Only workspaces) A string representation of the layout of the workspace
    that can be used as an aid in submitting reproduction steps for bug reports
+|- special
+:  boolean
+:  (Only workspaces) Whether it is a special workspace
 |- fullscreen_mode
 :  integer
 :  (Only containers and windows) The fullscreen mode of the node. 0 means none, 1 means
@@ -1509,6 +1523,9 @@ An object called "scroller", containing the following properties:
 |- workspace
 :  string
 :  The name of the workspace
+|- special
+:  boolean
+:  Is it a special workspace?
 |- overview
 :  boolean
 :  Overview is toggled?
@@ -2040,6 +2057,10 @@ The following change types are currently available:
 |- reload
 :  The configuration file has been reloaded
 
+There are no events for special workspaces unless *workspace_special_ipc* is
+_yes_ (see *scroll*(5)). Showing or hiding a special workspace is not a change
+of focus for the workspace below it, and switching workspaces while a special
+workspace stays on top is a change of focus for the workspace below it.
 
 *Example Event:*
 ```

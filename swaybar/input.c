@@ -196,34 +196,36 @@ static void wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
 static void workspace_next(struct swaybar *bar, struct swaybar_output *output,
 		bool left) {
 	struct swaybar_config *config = bar->config;
-	struct swaybar_workspace *first =
-		wl_container_of(output->workspaces.next, first, link);
-	struct swaybar_workspace *last =
-		wl_container_of(output->workspaces.prev, last, link);
-
-	struct swaybar_workspace *active;
-	wl_list_for_each(active, &output->workspaces, link) {
-		if (active->visible) {
-			break;
+	struct swaybar_workspace *ws, *active = NULL;
+	struct swaybar_workspace *first = NULL, *last = NULL;
+	struct swaybar_workspace *prev = NULL, *next = NULL;
+	wl_list_for_each(ws, &output->workspaces, link) {
+		if (ws->special) {
+			continue;
+		}
+		if (!first) {
+			first = ws;
+		}
+		last = ws;
+		if (active) {
+			if (!next) {
+				next = ws;
+			}
+		} else if (ws->visible) {
+			active = ws;
+		} else {
+			prev = ws;
 		}
 	}
-	if (!sway_assert(active->visible, "axis with null workspace")) {
+	if (!sway_assert(active, "axis with null workspace")) {
 		return;
 	}
 
 	struct swaybar_workspace *new;
 	if (left) {
-		if (active == first) {
-			new = config->wrap_scroll ? last : NULL;
-		} else {
-			new = wl_container_of(active->link.prev, new, link);
-		}
+		new = prev ? prev : (config->wrap_scroll ? last : NULL);
 	} else {
-		if (active == last) {
-			new = config->wrap_scroll ? first : NULL;
-		} else {
-			new = wl_container_of(active->link.next, new, link);
-		}
+		new = next ? next : (config->wrap_scroll ? first : NULL);
 	}
 
 	if (new && new != active) {

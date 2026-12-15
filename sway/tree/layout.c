@@ -2568,6 +2568,9 @@ static void jump_for_each_view(void (*f)(struct sway_container *view, void *data
 			if (!activated) {
 				continue;
 			}
+			if (workspace_is_under_special(workspace)) {
+				continue;
+			}
 			for (int k = 0; k < workspace->floating->length; k++) {
 				struct sway_container *container = workspace->floating->items[k];
 				jump_for_each_container(workspace, container, f, data);
@@ -2618,6 +2621,9 @@ static void jump_overview_prepare_cb(struct jump_data *jump_data) {
 			}
 			bool activated = filter_workspace_enabled(workspace);
 			if (!activated) {
+				continue;
+			}
+			if (workspace_is_under_special(workspace)) {
 				continue;
 			}
 			enum sway_layout_overview mode = layout_overview_mode(workspace);

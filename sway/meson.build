@@ -157,6 +157,7 @@ sway_sources = files(
 	'commands/virtual_output.c',
 	'commands/workspace.c',
 	'commands/workspace_layout.c',
+	'commands/workspace_special.c',
 	'commands/ws_auto_back_and_forth.c',
 	'commands/xwayland.c',
 

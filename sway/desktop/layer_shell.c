@@ -85,15 +85,13 @@ void arrange_layers(struct sway_output *output) {
 			&usable_area.width, &usable_area.height);
 	const struct wlr_box full_area = usable_area;
 
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_overlay, true);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_top, true);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_bottom, true);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_background, true);
-
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_overlay, false);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_top, false);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_bottom, false);
-	arrange_surface(output, &full_area, &usable_area, output->layers.shell_background, false);
+	struct wlr_scene_tree *trees[OUTPUT_LAYER_SHELL_TREES];
+	output_layer_shell_trees(output, trees);
+	for (int exclusive = 1; exclusive >= 0; --exclusive) {
+		for (int i = 0; i < OUTPUT_LAYER_SHELL_TREES; ++i) {
+			arrange_surface(output, &full_area, &usable_area, trees[i], exclusive);
+		}
+	}
 
 	if (!wlr_box_equal(&usable_area, &output->usable_area)) {
 		sway_log(SWAY_DEBUG, "Usable area changed, rearranging output");
@@ -144,12 +142,12 @@ void arrange_layers(struct sway_output *output) {
 }
 
 static struct wlr_scene_tree *sway_layer_get_scene(struct sway_output *output,
-		enum zwlr_layer_shell_v1_layer type) {
+		enum zwlr_layer_shell_v1_layer type, bool exclusive) {
 	switch (type) {
 	case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:
 		return output->layers.shell_background;
 	case ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM:
-		return output->layers.shell_bottom;
+		return exclusive ? output->layers.shell_bottom_exclusive : output->layers.shell_bottom;
 	case ZWLR_LAYER_SHELL_V1_LAYER_TOP:
 		return output->layers.shell_top;
 	case ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:
@@ -335,10 +333,11 @@ static void handle_surface_commit(struct wl_listener *listener, void *data) {
 
 	struct wlr_layer_surface_v1 *layer_surface = surface->layer_surface;
 	uint32_t committed = layer_surface->current.committed;
-	if (layer_surface->initialized && committed & WLR_LAYER_SURFACE_V1_STATE_LAYER) {
+	if (layer_surface->initialized && committed &
+			(WLR_LAYER_SURFACE_V1_STATE_LAYER | WLR_LAYER_SURFACE_V1_STATE_EXCLUSIVE_ZONE)) {
 		enum zwlr_layer_shell_v1_layer layer_type = layer_surface->current.layer;
-		struct wlr_scene_tree *output_layer = sway_layer_get_scene(
-			surface->output, layer_type);
+		struct wlr_scene_tree *output_layer = sway_layer_get_scene(surface->output,
+			layer_type, layer_surface->current.exclusive_zone > 0);
 		wlr_scene_node_reparent(&surface->scene->tree->node, output_layer);
 	}
 
@@ -571,8 +570,8 @@ void handle_layer_shell_surface(struct wl_listener *listener, void *data) {
 	struct sway_output *output = layer_surface->output->data;
 
 	enum zwlr_layer_shell_v1_layer layer_type = layer_surface->pending.layer;
-	struct wlr_scene_tree *output_layer = sway_layer_get_scene(
-		output, layer_type);
+	struct wlr_scene_tree *output_layer = sway_layer_get_scene(output,
+		layer_type, layer_surface->pending.exclusive_zone > 0);
 	struct wlr_scene_layer_surface_v1 *scene_surface =
 		wlr_scene_layer_surface_v1_create(output_layer, layer_surface);
 	if (!scene_surface) {

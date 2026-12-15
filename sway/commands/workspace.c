@@ -303,6 +303,10 @@ struct cmd_results *cmd_workspace(int argc, char **argv) {
 						"Invalid workspace name '%s'", argv[1]);
 			}
 		}
+		if (workspace->special || swap_ws->special) {
+			return cmd_results_new(CMD_INVALID,
+					"Special workspaces can't be swapped");
+		}
 		bool name_only;
 		if (argc > arg && strcasecmp(argv[arg], "name_only") == 0) {
 			name_only = true;

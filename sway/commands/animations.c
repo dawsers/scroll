@@ -21,6 +21,7 @@ static const struct cmd_handler animations_config_handlers[] = {
 	{ "window_move_float", animations_cmd_window_move_float },
 	{ "window_open", animations_cmd_window_open },
 	{ "window_size", animations_cmd_window_size },
+	{ "workspace_special", animations_cmd_workspace_special },
 	{ "workspace_switch", animations_cmd_workspace_switch },
 };
 
@@ -208,6 +209,10 @@ struct cmd_results *animations_cmd_window_size(int argc, char **argv) {
 
 struct cmd_results *animations_cmd_workspace_switch(int argc, char **argv) {
 	return animations_cmd_type(argc, argv, "workspace_switch", ANIMATION_WORKSPACE_SWITCH);
+}
+
+struct cmd_results *animations_cmd_workspace_special(int argc, char **argv) {
+	return animations_cmd_type(argc, argv, "workspace_special", ANIMATION_WORKSPACE_SPECIAL);
 }
 
 struct cmd_results *animations_cmd_overview(int argc, char **argv) {

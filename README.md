@@ -46,6 +46,9 @@ supports some added features:
   You can use split containers inside the scrolling workspace, or treat the
   whole workspace like one split container, as *sway* does.
 
+* [Special workspaces](#special-workspaces): hidden workspaces you can call
+  from anywhere, shown on top of the current one.
+
 * Several full screen modes: `workspace`, `global`, `application` and `layout`.
 
 * Trails and trailmarks: you can define sets of anonymous marks and jump to any
@@ -1294,6 +1297,60 @@ You can use this to quickly select one of them instead of having to cycle.
     bindsym --no-repeat $mod+Alt+z scratchpad jump
 ```
 
+### Special Workspaces
+
+A special workspace is a workspace named `special:<name>`. It works like any
+other workspace, but it stays hidden until you call it, and then it is rendered
+*on top* of the current workspace. The workspace below stays visible, dimmed,
+and you can't reach its windows with the pointer until you hide the special
+workspace.
+
+``` config
+    # Show or hide the current special workspace
+    bindsym $mod+z workspace_special toggle
+    # Send the focused window to special workspace "1", without showing it
+    bindsym $mod+Shift+z move container to workspace special:1
+```
+
+`workspace_special toggle|show|hide [<name>]`
+
+* `toggle <name>` shows/hides `special:<name>`, bringing it from another output
+  or virtual output, or creating it if needed.
+* Without a name, the commands are for the *current* special workspace (the
+  last one used). If there are no special workspaces, `toggle` and `show` create
+  `special:1`.
+* `show` shows it, and `hide` hides it.
+
+You can use every command or window rules that take the name of a workspace,
+their names are all prefixed by `special:`.
+
+``` config
+    # Press mod+F12 to create a vifm window on the default special workspace
+    for_window [app_id="special_vifm"] resize set 60 ppt 90 ppt
+    bindsym $mod+F12 workspace_special show 1; exec $terminal --class special_vifm -e vifmrun;
+```
+
+Options related to special workspaces with their default values:
+
+``` config
+    # Color of the dimming surface below the special workspace
+    workspace_special_dim_color #00000080
+    # Hide the special workspace when closing its last window
+    workspace_special_close_on_empty yes
+    # Hide the special workspace when switching workspaces
+    workspace_special_hide_on_switch no
+    # From a special workspace, workspace next/prev go to a regular/special ws
+    workspace_special_next_prev regular
+    # Animation slides from top/bottom
+    workspace_special_slide top
+    # Bars and other IPC clients see special workspaces
+    workspace_special_ipc no
+
+    animations {
+        workspace_special yes 300 var simple [ 0.215 0.61 0.355 1 ]
+    }
+```
+
 
 ### Content Scaling
 
@@ -1920,6 +1977,28 @@ is the last one, it will create a new workspace	instead	of wrapping to the
 first one. The new workspace will be the first unused one for that output.
 If `false`, instead of creating a new workspace, it will focus on the first one.
 
+`workspace_special_close_on_empty <yes|no>`: The default is `yes`. If `yes`,
+a special workspace closes when losing its last window.
+
+`workspace_special_dim_color <color>`: The default is `#00000080`. The color
+dimming the workspace below a special workspace.
+
+`workspace_special_hide_on_switch <yes|no>`: The default is `no`. If `no`,
+when there is a special workspace on screen, switching to a different workspace
+keeps the special workspace on top. If `yes`, it hides.
+
+`workspace_special_ipc <yes|no>`: The default is `no`. If `no`, special
+workspaces are not in the reply to `get_workspaces`, and there are no
+`workspace` events for them. For a bar, the workspace below the special one has
+focus. If `yes`, IPC clients see them like any other workspace.
+
+`workspace_special_next_prev <regular|special>`: The default is `regular`.
+When on a special workspace `workspace next|prev|next_on_output|prev_on_output`
+switch the `regular` workspace below, or the `special` workspaces.
+
+`workspace_special_slide <top|bottom>`: The default is `top`. Animates
+the special workspace slide from the `top` or `bottom.`
+
 `xwayland_output_scale <true|false>`: The default is `true`. If `true`,
 XWayland windows get fractional scaling. Make it `false` if you want XWayland
 windows to ignore the output's fractional scaling value and keep a scale of 1.
@@ -2030,6 +2109,8 @@ screen.
 `set_size`, `fit_size`, `resize` commands)..
 
 `workspace_switch`: curve for workspace switching animations.
+
+`workspace_special`: curve for special workspaces sliding in and out.
 
 `overview`: used when turning on/off overview mode.
 
@@ -2293,6 +2374,11 @@ See `include/ipc.h` for `IPC_GET_SCROLLER`, `IPC_EVENT_SCROLLER`, `IPC_EVENT_LUA
 You can get data for mode/mode modifiers, overview and scale mode as well as
 trails and whether a view has an active trailmark.
 
+Special workspaces are not in the reply to `get_workspaces`, and they don't
+send `workspace` events, unless `workspace_special_ipc` is `yes`. Bars can
+show them using the `special_workspace` property of outputs, the `special`
+property of the scroller event and of workspaces in the tree.
+
 For anyone interested in creating modules for popular desktop bars, there is a
 reference implementation for the *scroll* modules in
 [gtkshell](https://github.com/dawsers/gtkshell).
@@ -2464,7 +2550,7 @@ each one of them:
 `move beginning|end nomode`, `pin`, `resize` for floating windows,
 `scale_content`, `scale_workspace`, `scratchpad_minimize_view`,
 `scratchpad jump`, `selection`, `set_mode`, `set_size`, `space`,
-`tiling_drag_level`, `toggle_size`, `trail`, `trailmark`
+`tiling_drag_level`, `toggle_size`, `trail`, `trailmark`, `workspace_special`
 
 ### Config or Runtime Commands
 
@@ -2476,7 +2562,10 @@ insertion location.
 `focus_follows_mouse full`, `focus_wrapping stay`,
 `fullscreen_on_request default|layout`, `import`, `titlebar_border_radius`,
 `kill focused|unfocused|all`, `send_shortcut`, `workspace swap`,
-`virtual_output`, `xdg_activation_force`
+`virtual_output`, `workspace_special_close_on_empty`,
+`workspace_special_dim_color`, `workspace_special_hide_on_switch`,
+`workspace_special_ipc`, `workspace_special_next_prev`,
+`workspace_special_slide`, `xdg_activation_force`
 
 `lua`, `lua_eval` and API
 

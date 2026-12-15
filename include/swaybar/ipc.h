@@ -9,6 +9,7 @@ bool ipc_get_workspaces(struct swaybar *bar);
 bool ipc_get_scroller(struct swaybar *bar);
 bool ipc_get_trails(struct swaybar *bar);
 void ipc_send_workspace_command(struct swaybar *bar, const char *ws);
+void ipc_send_workspace_special_hide_command(struct swaybar *bar, const char *ws);
 void ipc_execute_binding(struct swaybar *bar, struct swaybar_binding *bind);
 
 #endif

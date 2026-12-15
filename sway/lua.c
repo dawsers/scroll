@@ -1731,6 +1731,21 @@ static int scroll_workspace_get_pin(lua_State *L) {
 	return 1;
 }
 
+static int scroll_workspace_get_special(lua_State *L) {
+	int argc = lua_gettop(L);
+	if (argc == 0) {
+		lua_pushnil(L);
+		return 1;
+	}
+	struct sway_workspace *workspace = lua_to_workspace(L, -1);
+	if (!workspace) {
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_pushboolean(L, workspace->special);
+	return 1;
+}
+
 static int scroll_scratchpad_get_containers(lua_State *L) {
 	lua_checkstack(L, root->scratchpad->length + STACK_MIN);
 	lua_createtable(L, root->scratchpad->length, 0);
@@ -2209,6 +2224,7 @@ static luaL_Reg const scroll_lib[] = {
 	{ "workspace_get_height", scroll_workspace_get_height },
 	{ "workspace_get_output", scroll_workspace_get_output },
 	{ "workspace_get_pin", scroll_workspace_get_pin },
+	{ "workspace_get_special", scroll_workspace_get_special },
 	{ "output_get_enabled", scroll_output_get_enabled },
 	{ "output_get_name", scroll_output_get_name },
 	{ "output_get_active_workspace", scroll_output_get_active_workspace },

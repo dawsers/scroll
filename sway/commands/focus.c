@@ -412,7 +412,8 @@ static struct cmd_results *focus_output(struct sway_seat *seat,
 			seat_consider_warp_to_focus(seat);
 		}
 	} else if (output) {
-		seat_set_focus(seat, seat_get_focus_inactive(seat, &output->node));
+		struct sway_workspace *ws = output_get_active_workspace(output);
+		seat_set_focus(seat, seat_get_focus_inactive(seat, ws ? &ws->node : &output->node));
 		seat_consider_warp_to_focus(seat);
 	}
 

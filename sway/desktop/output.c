@@ -92,14 +92,22 @@ struct sway_output *all_output_by_name_or_id(const char *name_or_id) {
 
 struct sway_workspace *output_get_active_workspace(struct sway_output *output) {
 	struct sway_seat *seat = input_manager_current_seat();
-	struct sway_node *focus = seat_get_active_tiling_child(seat, &output->node);
-	if (!focus) {
-		if (!output->workspaces->length) {
-			return NULL;
+	struct sway_seat_node *current;
+	wl_list_for_each(current, &seat->focus_stack, link) {
+		struct sway_node *node = current->node;
+		if (node->type != N_WORKSPACE || node->sway_workspace->output != output) {
+			continue;
 		}
-		return output->workspaces->items[0];
+		struct sway_workspace *ws = node->sway_workspace;
+		if (ws->special && !workspace_virtual_output_shows(ws)) {
+			continue;
+		}
+		struct sway_workspace *active =
+			virtual_output_get_active_workspace(ws->virtual_output);
+		return active ? active : ws;
 	}
-	return focus->sway_workspace;
+	// Special workspaces are sorted after regular ones
+	return output->workspaces->length ? output->workspaces->items[0] : NULL;
 }
 
 struct send_frame_done_data {

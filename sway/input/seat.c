@@ -1148,20 +1148,26 @@ static int handle_urgent_timeout(void *data) {
 }
 
 static void set_workspace(struct sway_seat *seat,
-		struct sway_workspace *new_ws) {
+		struct sway_workspace *new_ws, struct sway_workspace *last_base) {
 	if (seat->workspace == new_ws) {
 		return;
 	}
 
-	if (seat->workspace) {
+	struct sway_workspace *new_base = workspace_get_base(new_ws);
+	if (last_base && last_base != new_base) {
 		free(seat->prev_workspace_name);
-		seat->prev_workspace_name = strdup(seat->workspace->name);
+		seat->prev_workspace_name = strdup(last_base->name);
 		if (!seat->prev_workspace_name) {
 			sway_log(SWAY_ERROR, "Unable to allocate previous workspace name");
 		}
 	}
 
-	ipc_event_workspace(seat->workspace, new_ws, "focus");
+	if (config->workspace_special_ipc) {
+		ipc_event_workspace(seat->workspace, new_ws, "focus");
+	} else if (last_base != new_base) {
+		// IPC clients that don't see special workspaces see the base workspace
+		ipc_event_workspace(last_base, new_base, "focus");
+	}
 	ipc_event_scroller("workspace", new_ws);
 	seat->workspace = new_ws;
 
@@ -1193,6 +1199,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 	}
 
 	struct sway_workspace *last_workspace = seat_get_focused_workspace(seat);
+	struct sway_workspace *last_base = workspace_get_base(last_workspace);
 
 	if (node == NULL) {
 		// Close any popups on the old focus
@@ -1273,6 +1280,11 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 	struct sway_workspace *new_output_last_ws =
 		new_output ? output_get_active_workspace(new_output) : NULL;
 
+	struct sway_virtual_output *new_vo = new_workspace ? new_workspace->virtual_output : NULL;
+	if (new_vo && (new_workspace->special || new_vo->special)) {
+		virtual_output_set_special(new_vo, new_workspace->special ? new_workspace : NULL);
+	}
+
 	// Unfocus the previous focus
 	if (last_focus) {
 		seat_send_unfocus(last_focus, seat);
@@ -1311,7 +1323,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 	}
 
 	// emit ipc events
-	set_workspace(seat, new_workspace);
+	set_workspace(seat, new_workspace, last_base);
 	if (container && container->view) {
 		lua_execute_view_focus_cbs(container->view);
 		ipc_event_window(container, "focus");

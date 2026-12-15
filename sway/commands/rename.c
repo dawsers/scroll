@@ -83,6 +83,12 @@ struct cmd_results *cmd_rename(int argc, char **argv) {
 		return cmd_results_new(CMD_INVALID,
 				"Cannot use special workspace name '%s'", argv[argn]);
 	}
+	if (workspace_name_is_special(new_name) != workspace->special) {
+		free(new_name);
+		return cmd_results_new(CMD_INVALID, workspace->special ?
+			"A special workspace needs a '" WORKSPACE_SPECIAL_PREFIX "<name>' name" :
+			"'" WORKSPACE_SPECIAL_PREFIX "<name>' names are for special workspaces");
+	}
 	struct sway_workspace *tmp_workspace = workspace_by_name(new_name);
 	if (tmp_workspace) {
 		free(new_name);

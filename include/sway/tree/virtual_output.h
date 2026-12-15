@@ -38,6 +38,7 @@ struct sway_virtual_output {
 	char *name;
 	list_t *workspaces; // struct sway_workspace (leaves only)
 	struct sway_workspace *active_workspace; // fallback when never focused
+	struct sway_workspace *special; // special workspace shown or NULL if none
 
 	// Effective geometry (layout coordinates / output relative coordinates).
 	struct wlr_box output_area;
@@ -64,6 +65,11 @@ struct sway_virtual_output *virtual_output_by_name(const char *name);
 
 bool virtual_output_is_visible(struct sway_virtual_output *vo);
 struct sway_workspace *virtual_output_get_active_workspace(struct sway_virtual_output *vo);
+
+struct sway_workspace *virtual_output_get_base_workspace(struct sway_virtual_output *vo);
+
+/* Show special workspace `ws` on `vo`, or hide the current one if NULL */
+void virtual_output_set_special(struct sway_virtual_output *vo, struct sway_workspace *ws);
 
 /* Move an existing workspace into a virtual output. */
 void virtual_output_set_workspace(struct sway_workspace *ws, struct sway_virtual_output *vo);

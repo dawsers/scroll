@@ -144,7 +144,26 @@ bool virtual_output_is_visible(struct sway_virtual_output *vo) {
 	return vo == output_virtual_outputs_get_active(vo->output);
 }
 
+static struct sway_workspace *virtual_output_first_regular_workspace(
+		struct sway_virtual_output *vo) {
+	for (int i = 0; i < vo->workspaces->length; ++i) {
+		struct sway_workspace *ws = vo->workspaces->items[i];
+		if (!ws->special && !ws->node.destroying) {
+			return ws;
+		}
+	}
+	return NULL;
+}
+
 struct sway_workspace *virtual_output_get_active_workspace(
+		struct sway_virtual_output *vo) {
+	if (vo && vo->special) {
+		return vo->special;
+	}
+	return virtual_output_get_base_workspace(vo);
+}
+
+struct sway_workspace *virtual_output_get_base_workspace(
 		struct sway_virtual_output *vo) {
 	if (!vo) {
 		return NULL;
@@ -154,16 +173,11 @@ struct sway_workspace *virtual_output_get_active_workspace(
 		struct sway_seat_node *current;
 		wl_list_for_each(current, &seat->focus_stack, link) {
 			struct sway_node *node = current->node;
-			struct sway_workspace *ws = NULL;
-			if (!node) {
+			if (!node || node->type != N_WORKSPACE) {
 				continue;
 			}
-			if (node->type == N_WORKSPACE) {
-				ws = node->sway_workspace;
-			} else if (node->type == N_CONTAINER) {
-				ws = node->sway_container->pending.workspace;
-			}
-			if (ws && !ws->node.destroying && ws->virtual_output == vo) {
+			struct sway_workspace *ws = node->sway_workspace;
+			if (!ws->special && !ws->node.destroying && ws->virtual_output == vo) {
 				return ws;
 			}
 		}
@@ -172,7 +186,22 @@ struct sway_workspace *virtual_output_get_active_workspace(
 			list_find(vo->workspaces, vo->active_workspace) != -1) {
 		return vo->active_workspace;
 	}
-	return vo->workspaces->length ? vo->workspaces->items[0] : NULL;
+	return virtual_output_first_regular_workspace(vo);
+}
+
+void virtual_output_set_special(struct sway_virtual_output *vo,
+		struct sway_workspace *ws) {
+	if (vo->special == ws) {
+		return;
+	}
+	if (vo->special) {
+		node_set_dirty(&vo->special->node);
+	}
+	vo->special = ws;
+	if (ws) {
+		node_set_dirty(&ws->node);
+	}
+	node_set_dirty(&vo->output->node);
 }
 
 bool output_has_multiple_visible_virtual_outputs(struct sway_output *output) {
@@ -293,6 +322,11 @@ void output_virtual_outputs_update_geometry(struct sway_output *output) {
 static int virtual_output_sort_workspace_cmp(const void *_a, const void *_b) {
 	struct sway_workspace *a = *(void **)_a;
 	struct sway_workspace *b = *(void **)_b;
+	if (a->special || b->special) {
+		// Place special workspaces after regular ones, sorted by name
+		return a->special && b->special ? strcasecmp(a->name, b->name) :
+			a->special ? 1 : -1;
+	}
 	if (isdigit(a->name[0]) && isdigit(b->name[0])) {
 		int a_num = strtol(a->name, NULL, 10);
 		int b_num = strtol(b->name, NULL, 10);
@@ -311,6 +345,19 @@ void virtual_output_sort_workspaces(struct sway_virtual_output *vo) {
 	}
 }
 
+// Returns whether the seat is focusing ws. Unlike seat_get_focused_workspace(),
+// it works while ws is out of the tree (being moved)
+static bool workspace_has_focus(struct sway_workspace *ws) {
+	struct sway_seat *seat = server.input ? input_manager_current_seat() : NULL;
+	if (!seat || wl_list_empty(&seat->focus_stack)) {
+		return false;
+	}
+	struct sway_seat_node *top = wl_container_of(seat->focus_stack.next, top, link);
+	struct sway_node *node = top->node;
+	return node == &ws->node ||
+		(node->type == N_CONTAINER && node->sway_container->pending.workspace == ws);
+}
+
 void virtual_output_attach_workspace(struct sway_virtual_output *vo,
 		struct sway_workspace *ws) {
 	if (!vo || !ws) {
@@ -323,8 +370,11 @@ void virtual_output_attach_workspace(struct sway_virtual_output *vo,
 		list_add(vo->workspaces, ws);
 	}
 	ws->virtual_output = vo;
-	if (!vo->active_workspace) {
+	if (!vo->active_workspace && !ws->special) {
 		vo->active_workspace = ws;
+	}
+	if (ws->special && workspace_has_focus(ws)) {
+		virtual_output_set_special(vo, ws);
 	}
 	virtual_output_sort_workspaces(vo);
 }
@@ -340,7 +390,10 @@ void virtual_output_detach_workspace(struct sway_workspace *ws) {
 	}
 	ws->virtual_output = NULL;
 	if (vo->active_workspace == ws) {
-		vo->active_workspace = vo->workspaces->length ? vo->workspaces->items[0] : NULL;
+		vo->active_workspace = virtual_output_first_regular_workspace(vo);
+	}
+	if (vo->special == ws) {
+		virtual_output_set_special(vo, NULL);
 	}
 }
 
@@ -412,7 +465,7 @@ static void virtual_output_restore_workspaces(struct sway_virtual_output *vo) {
 void output_virtual_outputs_populate(struct sway_output *output) {
 	for (int i = 0; i < output->virtual_outputs->length; ++i) {
 		struct sway_virtual_output *vo = output->virtual_outputs->items[i];
-		if (!vo->children[0] && vo->workspaces->length == 0) {
+		if (!vo->children[0] && !workspace_list_has_regular(vo->workspaces)) {
 			virtual_output_create_workspace(vo);
 		}
 	}
@@ -470,9 +523,9 @@ bool virtual_output_split(struct sway_virtual_output *vo,
 
 	virtual_output_restore_workspaces(vo);
 	virtual_output_restore_workspaces(child);
-	// A virtual output needs to have at least one workspace, unless its output
-	// is being enabled and has none yet
-	if (child->workspaces->length == 0 && output->workspaces->length) {
+	// A virtual output needs to have at least one regular workspace, unless
+	// its output is being enabled and has none yet
+	if (!workspace_list_has_regular(child->workspaces) && output->workspaces->length) {
 		virtual_output_create_workspace(child);
 	}
 	output_virtual_outputs_arrange(output);

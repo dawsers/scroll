@@ -405,8 +405,11 @@ static void ipc_json_describe_enabled_output(struct sway_output *output,
 	if (!sway_assert(ws, "Expected output to have a workspace")) {
 		return;
 	}
+	struct sway_workspace *base = workspace_get_base(ws);
 	json_object_object_add(object, "current_workspace",
-			json_object_new_string(ws->name));
+			json_object_new_string(base ? base->name : ws->name));
+	json_object_object_add(object, "special_workspace", ws->special ?
+			json_object_new_string(ws->name) : NULL);
 
 	json_object *modes_array = json_object_new_array();
 	struct wlr_output_mode *mode;
@@ -565,6 +568,8 @@ static void ipc_json_describe_workspace(struct sway_workspace *workspace,
 				virtual_output_is_visible(workspace->virtual_output)));
 	json_object_object_add(object, "urgent",
 			json_object_new_boolean(workspace->urgent));
+	json_object_object_add(object, "special",
+			json_object_new_boolean(workspace->special));
 	json_object_object_add(object, "representation", workspace->representation ?
 			json_object_new_string(workspace->representation) : NULL);
 
@@ -1596,6 +1601,7 @@ json_object *ipc_json_describe_scroller(struct sway_workspace *workspace) {
 	json_object *object = json_object_new_object();
 
 	json_object_object_add(object, "workspace", json_object_new_string(workspace->name));
+	json_object_object_add(object, "special", json_object_new_boolean(workspace->special));
 	json_object_object_add(object, "overview", json_object_new_boolean(layout_overview_mode(workspace) != OVERVIEW_DISABLED));
 	json_object_object_add(object, "scaled", json_object_new_boolean(layout_scale_enabled(workspace)));
 	json_object_object_add(object, "scale", json_object_new_double(layout_scale_get(workspace)));

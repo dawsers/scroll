@@ -118,6 +118,10 @@ The following commands may only be used in the configuration file.
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve for workspace switching animations.
 
+	*workspace_special* enabled [duration] [var animation curve] [off animation curve]
+	Default is not defined, so it uses _default_ unless you set one up in your
+	config. It is the curve for special workspaces sliding in and out.
+
 	*overview* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve used when turning on/off overview mode.
@@ -2155,6 +2159,52 @@ lua $lua_scripts/workspace_exec.lua 1 exec kitty
 	switch to workspace 2, then invoke the *workspace 2* command again, you
 	will be returned to workspace 1. Default is _no_.
 
+*workspace_special* toggle|show|hide [<name>]
+	Special workspaces are workspaces named _special:<name>_. They work like
+	any other workspace, but they are hidden until recalled. A specialworkspace
+	is rendered above the workspace of the focused virtual output, which stays
+	visible below, dimmed.
+
+	_toggle_ hides/shows the special workspace _special:<name>_ on the current
+	virtual output. _show_ shows it, and _hide_ hides it. _show_ and _toggle_
+	can create it if it does not exist. _name_ may include the _special:_
+	prefix, but it is not needed.
+
+	Without a name, the command applies to the special workspace that was last
+	in focus. If there are no special workspaces, _show_ and _toggle_ create
+	_special:1_.
+
+	You can use every command or window rules that take the name of a workspace,
+	their names are all prefixed by _special:_.
+
+*workspace_special_close_on_empty* yes|no
+	The default is _yes_. When _yes_, a special workspace closes when losing
+	its last window.
+
+*workspace_special_dim_color* <color>
+	The default is _#00000080_. The color dimming the workspace below a special
+	workspace.
+
+*workspace_special_hide_on_switch* yes|no
+	The default is _no_. When _no_, if there is a special workspace on screen,
+	switching to a different workspace keeps the special workspace on top.
+	When _yes_, the special workspace hides.
+
+*workspace_special_ipc* yes|no
+	The default is _no_. When _no_, special workspaces are not in the reply of
+	_get_workspaces_, and there are no _workspace_ events for them. For IPC
+	clients like bars, the workspace below a special workspace has focus. When
+	_yes_, they are listed like any other workspace. See *scroll-ipc*(7).
+
+*workspace_special_next_prev* regular|special
+	The default is _regular_. When on a special workspace,
+	*workspace next|prev|next_on_output|prev_on_output* switch the _regular_
+	workspace below, or the _special_ workspace, sorted by name.
+
+*workspace_special_slide* top|bottom
+	The default is _top_. Animates the special workspaces slide from the _top_
+	or _bottom_, using the _workspace_special_ animation.
+
 *xdg_activation_force* <true|false>
 	The default is _false_. When _true_, clients that don't implement the
 	xdg-activation protocol correctly will be able to activate focus on other
@@ -2712,6 +2762,9 @@ local process_data = scroll.exec_process("kitty")
 
 *workspace_get_pin(workspace)*
 	Returns the _workspace's_ pinned container ID, or nil if none.
+
+*workspace_get_special(workspace)*
+	Returns _true_ if _workspace_ is a special workspace, _false_ otherwise.
 
 *workspace_get_output(workspace)*
 	Returns the _workspace's_ output ID, or nil if none.
