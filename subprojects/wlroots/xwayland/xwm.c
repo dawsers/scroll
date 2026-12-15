@@ -2179,11 +2179,19 @@ static void xwm_handle_unhandled_event(struct wlr_xwm *xwm, xcb_generic_event_t 
 #endif
 }
 
-static int read_x11_events(struct wlr_xwm *xwm) {
+static int read_x11_events(struct wlr_xwm *xwm, bool queued_only) {
 	int count = 0;
 
-	xcb_generic_event_t *event;
-	while ((event = xcb_poll_for_event(xwm->xcb_conn))) {
+	while (true) {
+		xcb_generic_event_t *event;
+		if (queued_only) {
+			event = xcb_poll_for_queued_event(xwm->xcb_conn);
+		} else {
+			event = xcb_poll_for_event(xwm->xcb_conn);
+		}
+		if (event == NULL) {
+			break;
+		}
 		count++;
 
 		if (xwm->xwayland->user_event_handler &&
@@ -2262,10 +2270,12 @@ static int x11_event_handler(int fd, uint32_t mask, void *data) {
 
 	int count = 0;
 	if (mask & WL_EVENT_READABLE) {
-		count = read_x11_events(xwm);
-		if (count) {
-			xwm_schedule_flush(xwm);
-		}
+		count = read_x11_events(xwm, false);
+	} else if (mask == 0) {
+		count = read_x11_events(xwm, true);
+	}
+	if (count) {
+		xwm_schedule_flush(xwm);
 	}
 
 	if (mask & WL_EVENT_WRITABLE) {
