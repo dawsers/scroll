@@ -33,3 +33,7 @@ internal_config.set10(
 	'HAVE_LIBINPUT_SWITCH_KEYPAD_SLIDE',
 	libinput.version().version_compare('>=1.30.901')
 )
+internal_config.set10(
+	'HAVE_LIBINPUT_SWITCH_CAMERA_LENS_COVER',
+	libinput.version().version_compare('>=1.33')
+)

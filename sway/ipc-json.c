@@ -991,6 +991,11 @@ static json_object *describe_libinput_device(struct libinput_device *device) {
 		case LIBINPUT_CONFIG_TAP_MAP_LMR:
 			button_map = "lmr";
 			break;
+#if HAVE_LIBINPUT_CONFIG_TAP_MAP_LRN
+		case LIBINPUT_CONFIG_TAP_MAP_LRN:
+			button_map = "lrn";
+			break;
+#endif
 		}
 		json_object_object_add(object, "tap_button_map",
 				json_object_new_string(button_map));
@@ -1792,6 +1797,9 @@ json_object *ipc_json_describe_switch_binding(struct sway_switch_binding *bindin
 		break;
 	case WLR_SWITCH_TYPE_KEYPAD_SLIDE:
 		type = json_object_new_string("keypad_slide");
+		break;
+	case WLR_SWITCH_TYPE_CAMERA_LENS_COVER:
+		type = json_object_new_string("camera_lens_cover");
 		break;
 	}
 	json_object_object_add(json_binding, "input_type", type);

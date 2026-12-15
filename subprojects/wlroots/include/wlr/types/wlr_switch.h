@@ -37,6 +37,7 @@ enum wlr_switch_type {
 	WLR_SWITCH_TYPE_LID,
 	WLR_SWITCH_TYPE_TABLET_MODE,
 	WLR_SWITCH_TYPE_KEYPAD_SLIDE,
+	WLR_SWITCH_TYPE_CAMERA_LENS_COVER,
 };
 
 enum wlr_switch_state {

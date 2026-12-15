@@ -549,6 +549,10 @@ struct cmd_results *cmd_bind_or_unbind_switch(int argc, char **argv,
 	} else if (strcmp(split->items[0], "keypad_slide") == 0) {
 		binding->type = WLR_SWITCH_TYPE_KEYPAD_SLIDE;
 #endif
+#if HAVE_LIBINPUT_SWITCH_CAMERA_LENS_COVER
+	} else if (strcmp(split->items[0], "camera_lens_cover") == 0) {
+		binding->type = WLR_SWITCH_TYPE_CAMERA_LENS_COVER;
+#endif
 	} else {
 		free_switch_binding(binding);
 		return cmd_results_new(CMD_FAILURE,

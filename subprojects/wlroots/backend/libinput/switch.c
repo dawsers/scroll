@@ -37,6 +37,11 @@ static bool switch_type_from_libinput(enum libinput_switch type, enum wlr_switch
 		*out = WLR_SWITCH_TYPE_KEYPAD_SLIDE;
 		return true;
 #endif
+#if HAVE_LIBINPUT_SWITCH_CAMERA_LENS_COVER
+	case LIBINPUT_SWITCH_CAMERA_LENS_COVER:
+		*out = WLR_SWITCH_TYPE_CAMERA_LENS_COVER;
+		return true;
+#endif
 	}
 	return false;
 }
