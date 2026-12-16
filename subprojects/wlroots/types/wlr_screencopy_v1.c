@@ -379,14 +379,14 @@ static void frame_handle_copy(struct wl_client *wl_client,
 		wl_resource_post_error(frame->resource,
 			ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER,
 			"invalid buffer dimensions");
-		return;
+		goto err;
 	}
 
 	if (frame->buffer != NULL) {
 		wl_resource_post_error(frame->resource,
 			ZWLR_SCREENCOPY_FRAME_V1_ERROR_ALREADY_USED,
 			"frame already used");
-		return;
+		goto err;
 	}
 
 	enum wlr_buffer_cap cap;
@@ -401,7 +401,7 @@ static void frame_handle_copy(struct wl_client *wl_client,
 			wl_resource_post_error(frame->resource,
 				ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER,
 				"invalid buffer format");
-			return;
+			goto err;
 		}
 	} else if (wlr_buffer_begin_data_ptr_access(buffer,
 			WLR_BUFFER_DATA_PTR_ACCESS_WRITE, &data, &format, &stride)) {
@@ -413,19 +413,19 @@ static void frame_handle_copy(struct wl_client *wl_client,
 			wl_resource_post_error(frame->resource,
 				ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER,
 				"invalid buffer format");
-			return;
+			goto err;
 		}
 		if (stride != (size_t)frame->shm_stride) {
 			wl_resource_post_error(frame->resource,
 				ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER,
 				"invalid buffer stride");
-			return;
+			goto err;
 		}
 	} else {
 		wl_resource_post_error(frame->resource,
 			ZWLR_SCREENCOPY_FRAME_V1_ERROR_INVALID_BUFFER,
 			"unsupported buffer type");
-		return;
+		goto err;
 	}
 
 	frame->buffer = buffer;
@@ -444,6 +444,11 @@ static void frame_handle_copy(struct wl_client *wl_client,
 		wlr_output_lock_software_cursors(output, true);
 		frame->cursor_locked = true;
 	}
+
+	return;
+
+err:
+	wlr_buffer_unlock(buffer);
 }
 
 static void frame_handle_copy_with_damage(struct wl_client *wl_client,
