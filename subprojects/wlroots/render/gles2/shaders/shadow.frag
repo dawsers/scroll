@@ -136,7 +136,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, radius_top - 1.0, radius_top, fw2(r, p));
+						opacity = antialias(r, 0.0, radius_top, fw2(r, p));
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -152,7 +152,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, radius_top - 1.0, radius_top, fw2(r, p));
+						opacity = antialias(r, 0.0, radius_top, fw2(r, p));
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -171,7 +171,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, radius_bottom - 1.0, radius_bottom, fw2(r, p));
+						opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -187,7 +187,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, radius_bottom - 1.0, radius_bottom, fw2(r, p));
+						opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
 					}
                     gl_FragColor = color * opacity;
                     return;

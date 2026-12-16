@@ -50,7 +50,7 @@ void main() {
                 vec2 p = rel - vec2(radius_top);
                 float r = length(p);
                 if (r > radius_top - 1.0) {
-                    float opacity = antialias(r, radius_top - 1.0, radius_top, fw2(r, p));
+                    float opacity = antialias(r, 0.0, radius_top, fw2(r, p));
                     gl_FragColor = vec4(texture2D(tex, v_texcoord).rgb, 1.0) * alpha * opacity;
                     return;
                 }
@@ -60,7 +60,7 @@ void main() {
                 vec2 p = rel - vec2(width - radius_top, radius_top);
                 float r = length(p);
                 if (r > radius_top - 1.0) {
-                    float opacity = antialias(r, radius_top - 1.0, radius_top, fw2(r, p));
+                    float opacity = antialias(r, 0.0, radius_top, fw2(r, p));
                     gl_FragColor = vec4(texture2D(tex, v_texcoord).rgb, 1.0) * alpha * opacity;
                     return;
                 }
@@ -73,7 +73,7 @@ void main() {
                 vec2 p = rel - vec2(radius_bottom, height - radius_bottom);
                 float r = length(p);
                 if (r > radius_bottom - 1.0) {
-                    float opacity = antialias(r, radius_bottom - 1.0, radius_bottom, fw2(r, p));
+                    float opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
                     gl_FragColor = vec4(texture2D(tex, v_texcoord).rgb, 1.0) * alpha * opacity;
                     return;
                 }
@@ -83,7 +83,7 @@ void main() {
                 vec2 p = rel - vec2(width - radius_bottom, height - radius_bottom);
                 float r = length(p);
                 if (r > radius_bottom - 1.0) {
-                    float opacity = antialias(r, radius_bottom - 1.0, radius_bottom, fw2(r, p));
+                    float opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
                     gl_FragColor = vec4(texture2D(tex, v_texcoord).rgb, 1.0) * alpha * opacity;
                     return;
                 }

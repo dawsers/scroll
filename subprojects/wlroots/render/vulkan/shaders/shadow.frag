@@ -141,7 +141,7 @@ void main() {
 								2.0 * data.blur, data.box.w - 2.0 *	data.blur);
 						opacity = blur_rounded_rect(b, pos, data.blur);
 					} else {
-						opacity = antialias(r, data.radius_top - 1.0, data.radius_top, fw2(r, p));
+						opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
 					}
                     out_color = data.color * opacity;
                     return;
@@ -158,7 +158,7 @@ void main() {
 								2.0 * data.blur, data.box.w - 2.0 *	data.blur);
 						opacity = blur_rounded_rect(b, pos, data.blur);
 					} else {
-						opacity = antialias(r, data.radius_top - 1.0, data.radius_top, fw2(r, p));
+						opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
 					}
                     out_color = data.color * opacity;
                     return;
@@ -178,7 +178,7 @@ void main() {
 								2.0 * data.blur, data.box.w - 2.0 *	data.blur);
 						opacity = blur_rounded_rect(b, pos, data.blur);
 					} else {
-						opacity = antialias(r, data.radius_bottom - 1.0, data.radius_bottom, fw2(r, p));
+						opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
 					}
                     out_color = data.color * opacity;
                     return;
@@ -195,7 +195,7 @@ void main() {
 								2.0 * data.blur, data.box.w - 2.0 *	data.blur);
 						opacity = blur_rounded_rect(b, pos, data.blur);
 					} else {
-						opacity = antialias(r, data.radius_bottom - 1.0, data.radius_bottom, fw2(r, p));
+						opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
 					}
                     out_color = data.color * opacity;
                     return;

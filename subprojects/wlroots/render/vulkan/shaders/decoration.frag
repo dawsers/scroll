@@ -81,7 +81,7 @@ void main() {
                         p = rel - vec2(data.title_bar_border_radius);
                         float r = length(p);
                         if (r > data.title_bar_border_radius - 1.0) {
-                            out_color = antialias(r, data.title_bar_border_radius - 1.0, data.title_bar_border_radius, fw2(r, p), data.title_bar_color);
+                            out_color = antialias(r, 0.0, data.title_bar_border_radius, fw2(r, p), data.title_bar_color);
                             return;
                         }
                     }
@@ -90,7 +90,7 @@ void main() {
                         p = rel - vec2(width - data.title_bar_border_radius, data.title_bar_border_radius);
                         float r = length(p);
                         if (r > data.title_bar_border_radius - 1.0) {
-                            out_color = antialias(r, data.title_bar_border_radius - 1.0, data.title_bar_border_radius, fw2(r, p), data.title_bar_color);
+                            out_color = antialias(r, 0.0, data.title_bar_border_radius, fw2(r, p), data.title_bar_color);
                             return;
                         }
                     }

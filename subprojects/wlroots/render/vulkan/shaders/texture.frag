@@ -135,7 +135,7 @@ void main() {
                 vec2 p = rel - vec2(data.radius_top);
                 float r = length(p);
                 if (r > data.radius_top - 1.0) {
-                    float opacity = antialias(r, data.radius_top - 1.0, data.radius_top, fw2(r, p));
+                    float opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -145,7 +145,7 @@ void main() {
                 vec2 p = rel - vec2(width - data.radius_top, data.radius_top);
                 float r = length(p);
                 if (r > data.radius_top - 1.0) {
-                    float opacity = antialias(r, data.radius_top - 1.0, data.radius_top, fw2(r, p));
+                    float opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -158,7 +158,7 @@ void main() {
                 vec2 p = rel - vec2(data.radius_bottom, height - data.radius_bottom);
                 float r = length(p);
                 if (r > data.radius_bottom - 1.0) {
-                    float opacity = antialias(r, data.radius_bottom - 1.0, data.radius_bottom, fw2(r, p));
+                    float opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -168,7 +168,7 @@ void main() {
                 vec2 p = rel - vec2(width - data.radius_bottom, height - data.radius_bottom);
                 float r = length(p);
                 if (r > data.radius_bottom - 1.0) {
-                    float opacity = antialias(r, data.radius_bottom - 1.0, data.radius_bottom, fw2(r, p));
+                    float opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
                     out_color *= data.alpha * opacity;
                     return;
                 }

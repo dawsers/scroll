@@ -75,7 +75,7 @@ void main() {
                         p = rel - vec2(title_bar_border_radius);
                         float r = length(p);
                         if (r > title_bar_border_radius - 1.0) {
-                            gl_FragColor = antialias(r, title_bar_border_radius - 1.0, title_bar_border_radius, fw2(r, p), title_bar_color);
+                            gl_FragColor = antialias(r, 0.0, title_bar_border_radius, fw2(r, p), title_bar_color);
                             return;
                         }
                     }
@@ -84,7 +84,7 @@ void main() {
                         p = rel - vec2(width - title_bar_border_radius, title_bar_border_radius);
                         float r = length(p);
                         if (r > title_bar_border_radius - 1.0) {
-                            gl_FragColor = antialias(r, title_bar_border_radius - 1.0, title_bar_border_radius, fw2(r, p), title_bar_color);
+                            gl_FragColor = antialias(r, 0.0, title_bar_border_radius, fw2(r, p), title_bar_color);
                             return;
                         }
                     }
