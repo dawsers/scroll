@@ -13,6 +13,7 @@
 #include "sway/input/seat.h"
 #include "sway/ipc-server.h"
 #include "sway/output.h"
+#include "sway/scene_descriptor.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
@@ -254,7 +255,7 @@ struct sway_workspace *workspace_create_in_virtual_output(
 	if (special && !failed) {
 		ws->layers.dim = wlr_scene_rect_create(root->staging, 0, 0,
 			(float[4]){0.0f, 0.0f, 0.0f, 0.0f});
-		failed = !ws->layers.dim;
+		failed = !ws->layers.dim || !scene_descriptor_assign(&ws->layers.dim->node,	SWAY_SCENE_DESC_SPECIAL_DIM, ws);
 	}
 
 	if (failed) {
@@ -262,6 +263,9 @@ struct sway_workspace *workspace_create_in_virtual_output(
 		wlr_scene_node_destroy(&ws->layers.fullscreen->node);
 		wlr_scene_node_destroy(&ws->jump.text_tree->node);
 		wlr_scene_node_destroy(&ws->jump.name_tree->node);
+		if (ws->layers.dim) {
+			wlr_scene_node_destroy(&ws->layers.dim->node);
+		}
 		wlr_ext_workspace_handle_v1_destroy(ws->ext_workspace);
 		node_map_remove(&ws->node);
 		free(ws);

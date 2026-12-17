@@ -69,6 +69,10 @@ static bool scene_node_at(struct wlr_scene_node *node, double lx, double ly,
 	if (node->type == WLR_SCENE_NODE_SHADOW) {
 		return false;
 	}
+	struct sway_workspace *special = scene_descriptor_try_get(node, SWAY_SCENE_DESC_SPECIAL_DIM);
+	if (special && !special->current.special_vo) {
+		return false;
+	}
 	const struct sway_scene_node_at_query *query = data->data;
 	if (query->inherited.output && query->wlr_output &&
 			query->inherited.output != query->wlr_output) {
