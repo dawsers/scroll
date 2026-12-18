@@ -39,6 +39,15 @@ struct wlr_ext_background_effect_manager_v1 *wlr_ext_background_effect_manager_v
 	struct wl_display *display, uint32_t version, uint32_t capabilities);
 
 /**
+ * Update the supported background effects and send the capabilities event to
+ * all bound clients.
+ *
+ * capabilities is a bitmask of enum ext_background_effect_manager_v1_capability.
+ */
+void wlr_ext_background_effect_manager_v1_set_capability(
+	struct wlr_ext_background_effect_manager_v1 *manager, uint32_t capabilities);
+
+/**
  * Get the committed background effect state for a surface.
  *
  * Returns NULL if the client has not attached a background effect object to

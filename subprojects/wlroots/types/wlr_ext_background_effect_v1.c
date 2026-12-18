@@ -226,6 +226,19 @@ struct wlr_ext_background_effect_manager_v1 *wlr_ext_background_effect_manager_v
 	return manager;
 }
 
+void wlr_ext_background_effect_manager_v1_set_capability(
+		struct wlr_ext_background_effect_manager_v1 *manager, uint32_t capabilities) {
+	if (capabilities == manager->capabilities) {
+		return;
+	}
+
+	manager->capabilities = capabilities;
+	struct wl_resource *resource;
+	wl_resource_for_each(resource, &manager->resources) {
+		ext_background_effect_manager_v1_send_capabilities(resource, capabilities);
+	}
+}
+
 const struct wlr_ext_background_effect_surface_v1_state *
 wlr_ext_background_effect_v1_get_surface_state(struct wlr_surface *wlr_surface) {
 	struct wlr_ext_background_effect_surface_v1 *surface =
