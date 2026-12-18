@@ -468,7 +468,7 @@ static bool container_hidden(struct sway_workspace *workspace,
 	// While the workspace is panning, only show what is in its viewport,
 	// regardless of the active filter.
 	return workspace && workspace_is_panning(workspace) &&
-		!workspace_container_visible(workspace, con);
+		!workspace_container_visible(workspace, con, true);
 }
 
 // The opacity of a container: filtered containers fade out
@@ -713,6 +713,8 @@ static void animate_container(struct sway_container *con,
 		wlr_scene_node_set_enabled(&con->scene_tree->node, false);
 		return;
 	}
+	// Enable the container again in case it was disabled by a workspace switch
+	wlr_scene_node_set_enabled(&con->scene_tree->node, true);
 
 	if (con->view) {
 		animate_view(con, dwidth, dheight, title_bar, gaps, workspace);
@@ -830,7 +832,7 @@ static bool floating_clipped(struct sway_workspace *ws, struct sway_container *c
 	}
 	return ws->pan.x != 0.0 || ws->pan.y != 0.0 ||
 		ws->animation.pan_x.value != 0.0 || ws->animation.pan_y.value != 0.0 ||
-		!workspace_container_visible(ws, con);
+		!workspace_container_visible(ws, con, false);
 }
 
 // In infinite canvas mode, floating containers can be anywhere on their workspace,

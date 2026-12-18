@@ -214,7 +214,7 @@ void workspace_hide(struct sway_workspace *ws);
  * True if the container is inside the viewport of its workspace.
  */
 bool workspace_container_visible(struct sway_workspace *workspace,
-		struct sway_container *container);
+		struct sway_container *container, bool animated);
 
 bool workspace_is_empty(struct sway_workspace *ws);
 

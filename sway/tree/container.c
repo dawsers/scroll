@@ -1744,7 +1744,7 @@ void container_fullscreen_disable(struct sway_container *con) {
 	}
 
 	con->pending.fullscreen_mode = FULLSCREEN_NONE;
-	if (recenter && !workspace_container_visible(con->pending.workspace, con)) {
+	if (recenter && !workspace_container_visible(con->pending.workspace, con, false)) {
 		container_floating_move_to_center(con);
 	}
 	container_end_mouse_operation(con);

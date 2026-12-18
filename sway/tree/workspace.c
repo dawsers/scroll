@@ -919,7 +919,7 @@ void workspace_hide(struct sway_workspace *ws) {
 }
 
 bool workspace_container_visible(struct sway_workspace *workspace,
-		struct sway_container *container) {
+		struct sway_container *container, bool animated) {
 	struct sway_output *output = workspace->output;
 	if (!output) {
 		return false;
@@ -930,7 +930,7 @@ bool workspace_container_visible(struct sway_workspace *workspace,
 	const double max_x = min_x + (area ? area->width : output->width);
 	const double max_y = min_y + (area ? area->height : output->height);
 	struct wlr_fbox box;
-	layout_container_global_box(container, false, &box);
+	layout_container_global_box(container, animated, &box);
 	return box.x < max_x && box.x + box.width > min_x &&
 		box.y < max_y && box.y + box.height > min_y;
 }
@@ -948,7 +948,7 @@ static void workspace_visible_extent(struct sway_workspace *workspace,
 		if (container_is_sticky_or_child(con)) {
 			continue;
 		}
-		if (!workspace_container_visible(workspace, con)) {
+		if (!workspace_container_visible(workspace, con, false)) {
 			continue;
 		}
 		if (con->pending.children) {
