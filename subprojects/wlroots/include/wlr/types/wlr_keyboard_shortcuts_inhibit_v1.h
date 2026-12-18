@@ -86,4 +86,10 @@ void wlr_keyboard_shortcuts_inhibitor_v1_activate(
 void wlr_keyboard_shortcuts_inhibitor_v1_deactivate(
 	struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor);
 
+/**
+ * Deactivate and destroy the inhibitor, rendering the resource inert.
+ */
+void wlr_keyboard_shortcuts_inhibitor_v1_destroy(
+	struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor);
+
 #endif

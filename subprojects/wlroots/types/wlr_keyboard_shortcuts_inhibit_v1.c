@@ -60,16 +60,14 @@ static void keyboard_shortcuts_inhibitor_handle_surface_destroy(
 
 	// be gracious and notify client that destruction of a referenced
 	// resource makes inhibitor moot
-	wlr_keyboard_shortcuts_inhibitor_v1_deactivate(inhibitor);
-	keyboard_shortcuts_inhibitor_v1_destroy(inhibitor);
+	wlr_keyboard_shortcuts_inhibitor_v1_destroy(inhibitor);
 }
 
 static void keyboard_shortcuts_inhibitor_handle_seat_destroy(
 		struct wl_listener *listener, void *data) {
 	struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor =
 		wl_container_of(listener, inhibitor, seat_destroy);
-	wlr_keyboard_shortcuts_inhibitor_v1_deactivate(inhibitor);
-	keyboard_shortcuts_inhibitor_v1_destroy(inhibitor);
+	wlr_keyboard_shortcuts_inhibitor_v1_destroy(inhibitor);
 }
 
 static void keyboard_shortcuts_inhibitor_v1_handle_destroy(
@@ -232,4 +230,14 @@ void wlr_keyboard_shortcuts_inhibitor_v1_deactivate(
 				inhibitor->resource);
 		inhibitor->active = false;
 	}
+}
+
+void wlr_keyboard_shortcuts_inhibitor_v1_destroy(
+		struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor) {
+	if (!inhibitor) {
+		return;
+	}
+
+	wlr_keyboard_shortcuts_inhibitor_v1_deactivate(inhibitor);
+	keyboard_shortcuts_inhibitor_v1_destroy(inhibitor);
 }
