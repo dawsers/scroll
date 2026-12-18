@@ -23,6 +23,10 @@ static struct wlr_transient_seat_v1 *transient_seat_from_resource(
 }
 
 static void transient_seat_destroy(struct wlr_transient_seat_v1 *seat) {
+	if (!seat) {
+		return;
+	}
+
 	wl_list_remove(&seat->seat_destroy.link);
 	wlr_seat_destroy(seat->seat);
 	free(seat);
