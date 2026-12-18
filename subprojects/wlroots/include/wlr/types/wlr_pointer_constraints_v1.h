@@ -105,4 +105,12 @@ void wlr_pointer_constraint_v1_send_activated(
 void wlr_pointer_constraint_v1_send_deactivated(
 	struct wlr_pointer_constraint_v1 *constraint);
 
+/**
+ * Destroy the constraint, rendering the client resource inert.
+ *
+ * Does not send an unlocked or unconfined event.
+ */
+void wlr_pointer_constraint_v1_destroy(
+	struct wlr_pointer_constraint_v1 *constraint);
+
 #endif

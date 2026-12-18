@@ -131,14 +131,14 @@ static void handle_surface_destroy(struct wl_listener *listener, void *data) {
 	struct wlr_pointer_constraint_v1 *constraint =
 		wl_container_of(listener, constraint, surface_destroy);
 
-	pointer_constraint_destroy(constraint);
+	wlr_pointer_constraint_v1_destroy(constraint);
 }
 
 static void handle_seat_destroy(struct wl_listener *listener, void *data) {
 	struct wlr_pointer_constraint_v1 *constraint =
 		wl_container_of(listener, constraint, seat_destroy);
 
-	pointer_constraint_destroy(constraint);
+	wlr_pointer_constraint_v1_destroy(constraint);
 }
 
 static const struct zwp_confined_pointer_v1_interface confined_pointer_impl = {
@@ -409,4 +409,9 @@ void wlr_pointer_constraint_v1_send_deactivated(
 			ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_ONESHOT) {
 		pointer_constraint_destroy(constraint);
 	}
+}
+
+void wlr_pointer_constraint_v1_destroy(
+		struct wlr_pointer_constraint_v1 *constraint) {
+	pointer_constraint_destroy(constraint);
 }
