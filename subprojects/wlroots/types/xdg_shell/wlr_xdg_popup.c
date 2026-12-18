@@ -337,6 +337,10 @@ static void xdg_popup_handle_reposition(
 	popup->scheduled.fields |= WLR_XDG_POPUP_CONFIGURE_REPOSITION_TOKEN;
 	popup->scheduled.reposition_token = token;
 
+	if (!popup->base->initialized) {
+		return;
+	}
+
 	wlr_xdg_surface_schedule_configure(popup->base);
 
 	wl_signal_emit_mutable(&popup->events.reposition, NULL);
