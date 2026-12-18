@@ -548,6 +548,7 @@ static void manager_get_input_method(struct wl_client *client,
 		NULL, input_method_resource_destroy);
 	wl_list_init(wl_resource_get_link(im_resource));
 	if (seat_client == NULL) {
+		zwp_input_method_v2_send_unavailable(im_resource);
 		return;
 	}
 
