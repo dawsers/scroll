@@ -598,11 +598,13 @@ static void animate_view(struct sway_container *con,
 	const float shadow_alpha = fade->animating && opaque > 0.0 &&
 		(fade->origin == 0.0 || fade->target == 0.0) ?
 		fmin(fmax(fade->value / opaque, 0.0), 1.0) : 1.0f;
+	// scene shadow needs premultiplied colors
+	const float shadow_color_a = con->pending.decoration.shadow_color_a * shadow_alpha;
 	float shadow_color[4] = {
-		con->pending.decoration.shadow_color_r * shadow_alpha,
-		con->pending.decoration.shadow_color_g * shadow_alpha,
-		con->pending.decoration.shadow_color_b * shadow_alpha,
-		con->pending.decoration.shadow_color_a * shadow_alpha,
+		con->pending.decoration.shadow_color_r * shadow_color_a,
+		con->pending.decoration.shadow_color_g * shadow_color_a,
+		con->pending.decoration.shadow_color_b * shadow_color_a,
+		shadow_color_a,
 	};
 	wlr_scene_shadow_set_properties(shadow, sw, sh,
 		con->pending.decoration.shadow, con->pending.decoration.shadow_dynamic,
@@ -1421,11 +1423,13 @@ static void animate_unmapped_views(void) {
 		// scene node, so it needs to be faded too.
 		struct wlr_scene_shadow *shadow = container->shadow;
 		if (shadow && shadow->enabled) {
+			// scene shadow needs premultiplied colors
+			const float color_a = container->pending.decoration.shadow_color_a * alpha;
 			float color[4] = {
-				container->pending.decoration.shadow_color_r * alpha,
-				container->pending.decoration.shadow_color_g * alpha,
-				container->pending.decoration.shadow_color_b * alpha,
-				container->pending.decoration.shadow_color_a * alpha,
+				container->pending.decoration.shadow_color_r * color_a,
+				container->pending.decoration.shadow_color_g * color_a,
+				container->pending.decoration.shadow_color_b * color_a,
+				color_a,
 			};
 			wlr_scene_shadow_set_properties(shadow, shadow->width,
 				shadow->height, true, shadow->dynamic, shadow->size,

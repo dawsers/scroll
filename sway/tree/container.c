@@ -325,11 +325,13 @@ void container_update(struct sway_container *con) {
 		wlr_scene_decoration_set_border_enable(con->decoration.full, border);
 		scene_border_set_colors(con->decoration.full, top, bottom, left, right, alpha);
 		if (con->pending.decoration.dim && !(con->current.focused || container_is_current_parent_focused(con))) {
+			// scene decoration needs premultiplied colors
+			const float dim_alpha = con->pending.decoration.dim_color_a;
 			float color[4] = {
-				con->pending.decoration.dim_color_r,
-				con->pending.decoration.dim_color_g,
-				con->pending.decoration.dim_color_b,
-				con->pending.decoration.dim_color_a
+				con->pending.decoration.dim_color_r * dim_alpha,
+				con->pending.decoration.dim_color_g * dim_alpha,
+				con->pending.decoration.dim_color_b * dim_alpha,
+				dim_alpha
 			};
 			wlr_scene_decoration_set_dimming(con->decoration.full, con->pending.decoration.dim, color);
 		} else {

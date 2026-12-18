@@ -18,27 +18,43 @@ uniform vec4 border_right;
 uniform vec4 title_bar_color;
 uniform vec4 dim_color;
 
-vec4 antialias(float x, float x0, float x1, float fw, vec4 color) {
-    float xmax = max(x1, x + fw);
-    float xmin = min(x0, x - fw);
-    float len = xmax - xmin;
-    float d0 = abs(x + fw - x1);
-    float d1 = abs(x - fw - x0);
-    float overlap = len - d0 - d1;
-    float alpha = smoothstep(0.0, 1.0, overlap);
-    return color * alpha;
+#define SQRT1_2 0.70710678118654752440
+
+// Fraction of a pixel inside a shape (approximated by a straight line within
+// the pixel)
+// - dist is from the center of the pixel to the boundary of the shape
+// - n is the unit vector perpendicular to the boundary curve of the shape
+float coverage(float dist, vec2 n) {
+    n = abs(n);
+    float d0 = 0.5 * abs(n.x - n.y);
+    float d1 = 0.5 * (n.x + n.y);
+    float d = abs(dist);
+    float area;
+    if (d <= d0) {
+        area = 0.5 + d / max(n.x, n.y);
+    } else if (d < d1) {
+        area = 1.0 - (d1 - d) * (d1 - d) / (2.0 * n.x * n.y);
+    } else {
+        area = 1.0;
+    }
+    return dist < 0.0 ? 1.0 - area : area;
 }
 
-float fw2(float r, vec2 p) {
-    vec2 ap = abs(p);
-    return 0.5 * r / max(ap.x, ap.y);
-}
-
-vec4 circumference(vec2 p, float r, vec4 c) {
+// - p is the position relative to the center of the corner
+// - r the radius of the inner border
+// - bw the border width
+// - horizontal and vertical are the colors of the two sides
+vec4 circumference(vec2 p, float r, float bw, vec4 horizontal, vec4 vertical) {
     float d = length(p);
-    vec4 color = antialias(d, r, r + border_width, fw2(d, p), c);
-	if (dim && d < r + 1.0) {
-		return mix(dim_color, color, color.a);
+    vec2 n = p / d;
+    float inner = coverage(r - d, n);
+    float outer = coverage(r + bw - d, n);
+    // The two sides meet at the diagonal
+    vec2 ap = abs(p);
+    vec4 c = mix(vertical, horizontal, coverage((ap.y - ap.x) * SQRT1_2, vec2(SQRT1_2)));
+    vec4 color = c * (outer - inner);
+	if (dim) {
+		color += dim_color * inner;
 	}
 	return color;
 }
@@ -64,9 +80,9 @@ void main() {
 		height = box.w;
 	}
     if (title_bar) {
-        title_height = title_bar_height;
+        title_height = floor(title_bar_height + 0.5);
         r0 = 0.0;
-        if (rel.y <= title_bar_height) {
+        if (rel.y < title_height) {
             // Here, account for radius
             if (title_bar_border_radius > 0.0) {
                 vec2 p;
@@ -75,7 +91,7 @@ void main() {
                         p = rel - vec2(title_bar_border_radius);
                         float r = length(p);
                         if (r > title_bar_border_radius - 1.0) {
-                            gl_FragColor = antialias(r, 0.0, title_bar_border_radius, fw2(r, p), title_bar_color);
+                            gl_FragColor = title_bar_color * coverage(title_bar_border_radius - r, p / r);
                             return;
                         }
                     }
@@ -84,7 +100,7 @@ void main() {
                         p = rel - vec2(width - title_bar_border_radius, title_bar_border_radius);
                         float r = length(p);
                         if (r > title_bar_border_radius - 1.0) {
-                            gl_FragColor = antialias(r, 0.0, title_bar_border_radius, fw2(r, p), title_bar_color);
+                            gl_FragColor = title_bar_color * coverage(title_bar_border_radius - r, p / r);
                             return;
                         }
                     }
@@ -97,79 +113,56 @@ void main() {
         title_height = 0.0;
         r0 = border_radius;
     }
-    if (border) {
+    if (border || dim) {
+        float bw = border ? border_width : 0.0;
 		height = height - title_height;
 		rel.y = rel.y - title_height;
-        float bw = border_width + 0.5;
         if (border_radius > 0.0) {
             float r1 = border_radius;
-            float radius1 = r1 + border_width;
-            float radius0 = r0 + border_width;
+            float radius1 = r1 + bw;
+            float radius0 = r0 + bw;
 
             vec2 p;
             if (rel.y < radius0 + 0.5) {
                 if (r0 > 0.0) {
                     if (rel.x < radius0 + 0.5) {
                         p = rel - vec2(radius0, radius0);
-                        vec4 c;
-                        if (-p.x < -p.y) {
-                            c = border_top;
-                        } else {
-                            c = border_left;
-                        }
-                        gl_FragColor = circumference(p, r0, c);
+                        gl_FragColor = circumference(p, r0, bw, border_top, border_left);
                         return;
                     } else if (rel.x > width - (radius0 + 0.5)) {
                         p = rel - vec2(width - radius0, radius0);
-                        vec4 c;
-                        if (p.x < -p.y) {
-                            c = border_top;
-                        } else {
-                            c = border_right;
-                        }
-                        gl_FragColor = circumference(p, r0, c);
+                        gl_FragColor = circumference(p, r0, bw, border_top, border_right);
                         return;
                     }
                 }
             } else if (rel.y > height - (radius1 + 0.5)) {
                 if (rel.x < radius1 + 0.5) {
                     p = rel - vec2(radius1, height - radius1);
-                    vec4 c;
-                    if (-p.x < p.y) {
-                        c = border_bottom;
-                    } else {
-                        c = border_left;
-                    }
-                    gl_FragColor = circumference(p, r1, c);
+                    gl_FragColor = circumference(p, r1, bw, border_bottom, border_left);
                     return;
                 } else if (rel.x > width - (radius1 + 0.5)) {
                     p = rel - vec2(width - radius1, height - radius1);
-                    vec4 c;
-                    if (p.x < p.y) {
-                        c = border_bottom;
-                    } else {
-                        c = border_right;
-                    }
-                    gl_FragColor = circumference(p, r1, c);
+                    gl_FragColor = circumference(p, r1, bw, border_bottom, border_right);
                     return;
                 }
             }
         }
 
+        // The straight sides cover whole pixels
         if (rel.x < bw) {
-            gl_FragColor = antialias(rel.x, 0.0, border_width, 0.5, border_left);
+            gl_FragColor = border_left;
             return;
         }
         if (rel.x > width - bw) {
-            gl_FragColor = antialias(rel.x, width - border_width, width, 0.5, border_right);
+            gl_FragColor = border_right;
             return;
         }
         if (rel.y < bw) {
-            gl_FragColor = antialias(rel.y, 0.0, border_width, 0.5, border_top);
+            gl_FragColor = border_top;
             return;
         }
         if (rel.y > height - bw) {
-            gl_FragColor = antialias(rel.y, height - border_width, height, 0.5, border_bottom);
+            gl_FragColor = border_bottom;
             return;
         }
     }

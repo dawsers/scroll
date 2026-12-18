@@ -10,20 +10,24 @@ uniform bool flip_y;
 uniform vec4 box;
 uniform vec4 color;
 
-float antialias(float x, float x0, float x1, float fw) {
-    float xmax = max(x1, x + fw);
-    float xmin = min(x0, x - fw);
-    float len = xmax - xmin;
-    float d0 = abs(x + fw - x1);
-    float d1 = abs(x - fw - x0);
-    float overlap = len - d0 - d1;
-    float alpha = smoothstep(0.0, 1.0, overlap);
-    return alpha;
-}
-
-float fw2(float r, vec2 p) {
-    vec2 ap = abs(p);
-    return 0.5 * r / max(ap.x, ap.y);
+// Fraction of a pixel inside a shape (approximated by a straight line within
+// the pixel)
+// - dist is from the center of the pixel to the boundary of the shape
+// - n is the unit vector perpendicular to the boundary curve of the shape
+float coverage(float dist, vec2 n) {
+    n = abs(n);
+    float d0 = 0.5 * abs(n.x - n.y);
+    float d1 = 0.5 * (n.x + n.y);
+    float d = abs(dist);
+    float area;
+    if (d <= d0) {
+        area = 0.5 + d / max(n.x, n.y);
+    } else if (d < d1) {
+        area = 1.0 - (d1 - d) * (d1 - d) / (2.0 * n.x * n.y);
+    } else {
+        area = 1.0;
+    }
+    return dist < 0.0 ? 1.0 - area : area;
 }
 
 // https://gitlab.gnome.org/GNOME/gtk/-/blob/gtk-4-16/gsk/gpu/shaders/gskgpuboxshadow.glsl
@@ -136,7 +140,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, 0.0, radius_top, fw2(r, p));
+						opacity = coverage(radius_top - r, p / r);
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -152,7 +156,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, 0.0, radius_top, fw2(r, p));
+						opacity = coverage(radius_top - r, p / r);
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -171,7 +175,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
+						opacity = coverage(radius_bottom - r, p / r);
 					}
                     gl_FragColor = color * opacity;
                     return;
@@ -187,7 +191,7 @@ void main() {
 						vec4 b = vec4(box.x + blur, box.y + blur, box.z - 2.0 * blur, box.w - 2.0 *	blur);
 						opacity = blur_rounded_rect(b, pos, blur);
 					} else {
-						opacity = antialias(r, 0.0, radius_bottom, fw2(r, p));
+						opacity = coverage(radius_bottom - r, p / r);
 					}
                     gl_FragColor = color * opacity;
                     return;

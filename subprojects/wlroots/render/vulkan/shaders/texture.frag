@@ -64,20 +64,24 @@ vec3 bt1886_color_to_linear(vec3 color) {
 	return (L - Lmin) / (Lmax - Lmin);
 }
 
-float antialias(float x, float x0, float x1, float fw) {
-    float xmax = max(x1, x + fw);
-    float xmin = min(x0, x - fw);
-    float len = xmax - xmin;
-    float d0 = abs(x + fw - x1);
-    float d1 = abs(x - fw - x0);
-    float overlap = len - d0 - d1;
-    float alpha = smoothstep(0.0, 1.0, overlap);
-    return alpha;
-}
-
-float fw2(float r, vec2 p) {
-    vec2 ap = abs(p);
-    return 0.5 * r / max(ap.x, ap.y);
+// Fraction of a pixel inside a shape (approximated by a straight line within
+// the pixel)
+// - dist is from the center of the pixel to the boundary of the shape
+// - n is the unit vector perpendicular to the boundary curve of the shape
+float coverage(float dist, vec2 n) {
+    n = abs(n);
+    float d0 = 0.5 * abs(n.x - n.y);
+    float d1 = 0.5 * (n.x + n.y);
+    float d = abs(dist);
+    float area;
+    if (d <= d0) {
+        area = 0.5 + d / max(n.x, n.y);
+    } else if (d < d1) {
+        area = 1.0 - (d1 - d) * (d1 - d) / (2.0 * n.x * n.y);
+    } else {
+        area = 1.0;
+    }
+    return dist < 0.0 ? 1.0 - area : area;
 }
 
 void main() {
@@ -135,7 +139,7 @@ void main() {
                 vec2 p = rel - vec2(data.radius_top);
                 float r = length(p);
                 if (r > data.radius_top - 1.0) {
-                    float opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
+                    float opacity = coverage(data.radius_top - r, p / r);
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -145,7 +149,7 @@ void main() {
                 vec2 p = rel - vec2(width - data.radius_top, data.radius_top);
                 float r = length(p);
                 if (r > data.radius_top - 1.0) {
-                    float opacity = antialias(r, 0.0, data.radius_top, fw2(r, p));
+                    float opacity = coverage(data.radius_top - r, p / r);
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -158,7 +162,7 @@ void main() {
                 vec2 p = rel - vec2(data.radius_bottom, height - data.radius_bottom);
                 float r = length(p);
                 if (r > data.radius_bottom - 1.0) {
-                    float opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
+                    float opacity = coverage(data.radius_bottom - r, p / r);
                     out_color *= data.alpha * opacity;
                     return;
                 }
@@ -168,7 +172,7 @@ void main() {
                 vec2 p = rel - vec2(width - data.radius_bottom, height - data.radius_bottom);
                 float r = length(p);
                 if (r > data.radius_bottom - 1.0) {
-                    float opacity = antialias(r, 0.0, data.radius_bottom, fw2(r, p));
+                    float opacity = coverage(data.radius_bottom - r, p / r);
                     out_color *= data.alpha * opacity;
                     return;
                 }
