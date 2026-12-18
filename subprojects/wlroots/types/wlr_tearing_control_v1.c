@@ -71,6 +71,10 @@ static void tearing_control_handle_set_presentation_hint(struct wl_client *clien
 		struct wl_resource *resource, uint32_t hint) {
 	struct wlr_tearing_control_v1 *surface_hint =
 		tearing_surface_hint_from_resource(resource);
+	if (!surface_hint) {
+		return;
+	}
+
 	surface_hint->pending = hint;
 }
 
