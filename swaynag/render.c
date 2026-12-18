@@ -267,7 +267,7 @@ static uint32_t render_to_cairo(cairo_t *cairo, struct swaynag *swaynag) {
 	max_height = h > max_height ? h : max_height;
 
 	uint32_t buttons_width = get_buttons_width(cairo, swaynag);
-	int x = swaynag->width - 0.5 * (swaynag->width - buttons_width);
+	int x = swaynag->width - 0.5 * ((int)swaynag->width - (int)buttons_width);
 	uint32_t max_buttons_height = 0;
 	for (int i = 0; i < swaynag->buttons->length; i++) {
 		h = render_button(cairo, swaynag, i, &x, max_height);
