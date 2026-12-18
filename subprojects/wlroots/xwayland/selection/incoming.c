@@ -476,6 +476,11 @@ void xwm_handle_selection_notify(struct wlr_xwm *xwm,
 		// This sets the Wayland clipboard (by calling wlr_seat_set_selection)
 		xwm_selection_get_targets(selection);
 	} else if (transfer) {
+		if (transfer->incr || transfer->property_reply) {
+			wlr_log(WLR_ERROR, "X11 client sent duplicate SelectionNotify");
+			return;
+		}
+
 		xwm_selection_transfer_get_data(transfer);
 	}
 }
