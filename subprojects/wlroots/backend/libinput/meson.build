@@ -35,5 +35,5 @@ internal_config.set10(
 )
 internal_config.set10(
 	'HAVE_LIBINPUT_SWITCH_CAMERA_LENS_COVER',
-	libinput.version().version_compare('>=1.33')
+	libinput.version().version_compare('>=1.33.0')
 )
