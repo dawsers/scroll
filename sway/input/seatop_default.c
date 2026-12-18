@@ -571,6 +571,10 @@ static void container_viewport_geometry(struct sway_workspace *workspace,
 
 static void check_focus_follows_mouse(struct sway_seat *seat,
 		struct seatop_default_event *e, struct sway_node *hovered_node) {
+	if (wlr_seat_keyboard_has_grab(seat->wlr_seat) && !seat->wlr_seat->drag) {
+		return;
+	}
+
 	// In infinite canvas mode, focus doesn't change while the viewport is
 	// panning until clicking a window
 	if (layout_edge_pan_active(seat) ||
