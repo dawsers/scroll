@@ -217,7 +217,6 @@ static void add_tablet_pad_group(struct wlr_tablet_v2_tablet_pad *pad,
 	zwp_tablet_pad_group_v2_send_buttons(client->groups[index], &button_array);
 	wl_array_release(&button_array);
 
-	client->strip_count = group->strip_count;
 	for (size_t i = 0; i < group->strip_count; ++i) {
 		size_t strip = group->strips[i];
 		struct tablet_pad_auxiliary_user_data *user_data = calloc(1, sizeof(*user_data));
@@ -240,7 +239,6 @@ static void add_tablet_pad_group(struct wlr_tablet_v2_tablet_pad *pad,
 			client->strips[strip]);
 	}
 
-	client->ring_count = group->ring_count;
 	for (size_t i = 0; i < group->ring_count; ++i) {
 		size_t ring = group->rings[i];
 		struct tablet_pad_auxiliary_user_data *user_data = calloc(1, sizeof(*user_data));
@@ -291,6 +289,8 @@ void add_tablet_pad_client(struct wlr_tablet_seat_client_v2 *seat,
 		return;
 	}
 
+	client->ring_count = pad->wlr_pad->ring_count;
+
 	client->strips = calloc(pad->wlr_pad->strip_count, sizeof(*client->strips));
 	if (!client->strips) {
 		wl_client_post_no_memory(seat->wl_client);
@@ -299,6 +299,8 @@ void add_tablet_pad_client(struct wlr_tablet_seat_client_v2 *seat,
 		free(client);
 		return;
 	}
+
+	client->strip_count = pad->wlr_pad->strip_count;
 
 	uint32_t version = wl_resource_get_version(seat->resource);
 	client->resource = wl_resource_create(seat->wl_client,
