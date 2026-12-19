@@ -211,7 +211,7 @@ void layer_surface_animate_opacity(struct sway_layer_surface *surface) {
 
 static void layer_surface_begin_fade_in(struct sway_layer_surface *surface) {
 	struct sway_animation_spec *spec = animation_get_spec(ANIMATION_FADE_IN);
-	if (!spec || !surface->output) {
+	if (!spec || !animation_type_enabled(ANIMATION_LAYER_SHELL) || !surface->output) {
 		return;
 	}
 	animated_variable_reset(&surface->animation.a, 0.0);
@@ -286,7 +286,8 @@ static void ghost_done(void *data) {
 static void layer_surface_begin_fade_out(struct sway_layer_surface *surface) {
 	struct sway_animation_spec *spec = animation_get_spec(ANIMATION_FADE_OUT);
 	struct wlr_scene_tree *parent = surface->scene->tree->node.parent;
-	if (!spec || !surface->output || !surface->mapped || !parent) {
+	if (!spec || !animation_type_enabled(ANIMATION_LAYER_SHELL) ||
+			!surface->output || !surface->mapped || !parent) {
 		return;
 	}
 	struct sway_layer_ghost *ghost = calloc(1, sizeof(*ghost));
