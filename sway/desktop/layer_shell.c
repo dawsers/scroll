@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,9 +164,11 @@ static void layer_surface_init_animation_variables(struct sway_layer_surface *su
 	animated_variable_init(&surface->animation.y, server.animation_manager, 0.0, ANIMATED_VARIABLE_POSITION);
 	animated_variable_init(&surface->animation.w, server.animation_manager, 0.0, ANIMATED_VARIABLE_SIZE);
 	animated_variable_init(&surface->animation.h, server.animation_manager, 0.0, ANIMATED_VARIABLE_SIZE);
+	animated_variable_init(&surface->animation.a, server.animation_manager, 1.0, ANIMATED_VARIABLE_FADE);
 }
 
 static void layer_surface_release_animation_variables(struct sway_layer_surface *surface) {
+	animated_variable_release(&surface->animation.a);
 	animated_variable_release(&surface->animation.x);
 	animated_variable_release(&surface->animation.y);
 	animated_variable_release(&surface->animation.w);
@@ -184,6 +187,139 @@ static void layer_popup_release_animation_variables(struct sway_layer_popup *pop
 	animated_variable_release(&popup->animation.y);
 	animated_variable_release(&popup->animation.w);
 	animated_variable_release(&popup->animation.h);
+}
+
+static void set_opacity_iterator(struct wlr_scene_buffer *buffer,
+		int sx, int sy, void *data) {
+	wlr_scene_buffer_set_opacity(buffer, *(float *)data);
+}
+
+static float fade_opacity(const struct sway_animated_variable *a) {
+	return fminf(fmaxf((float)a->value, 0.0f), 1.0f);
+}
+
+// Apply the opacity of the fade in to the scene, until it ends
+void layer_surface_animate_opacity(struct sway_layer_surface *surface) {
+	if (!surface->animation.a.animating && !surface->opacity_dirty) {
+		return;
+	}
+	surface->opacity_dirty = surface->animation.a.animating;
+	float opacity = fade_opacity(&surface->animation.a);
+	wlr_scene_node_for_each_buffer(&surface->scene->tree->node,
+		set_opacity_iterator, &opacity);
+}
+
+static void layer_surface_begin_fade_in(struct sway_layer_surface *surface) {
+	struct sway_animation_spec *spec = animation_get_spec(ANIMATION_FADE_IN);
+	if (!spec || !surface->output) {
+		return;
+	}
+	animated_variable_reset(&surface->animation.a, 0.0);
+	const struct sway_animation_options options = {
+		.spec = spec,
+		.clock = output_animation_clock(surface->output),
+	};
+	animated_variable_set(&surface->animation.a, 1.0, &options);
+	// Do not show a frame at full opacity before the first animation frame
+	surface->opacity_dirty = true;
+	layer_surface_animate_opacity(surface);
+}
+
+// A copy of the last frame of a layer surface, so it can fade out after the
+// client has unmapped it.
+struct sway_layer_ghost {
+	struct wlr_scene_tree *tree; // NULL if the scene destroyed it first
+	struct sway_animated_variable a;
+	struct wl_listener tree_destroy;
+};
+
+void layer_ghost_animate(struct sway_layer_ghost *ghost) {
+	float opacity = fade_opacity(&ghost->a);
+	wlr_scene_node_for_each_buffer(&ghost->tree->node, set_opacity_iterator, &opacity);
+}
+
+static bool ghost_point_accepts_input(struct wlr_scene_buffer *buffer,
+		double *x, double *y) {
+	return false;
+}
+
+static void ghost_copy_iterator(struct wlr_scene_buffer *buffer,
+		int sx, int sy, void *data) {
+	struct wlr_scene_tree *tree = data;
+	if (!buffer->buffer) {
+		return;
+	}
+	struct wlr_scene_buffer *copy = wlr_scene_buffer_create(tree, NULL);
+	if (!copy) {
+		return;
+	}
+	wlr_scene_buffer_set_dest_size(copy, buffer->dst_width, buffer->dst_height);
+	wlr_scene_buffer_set_radius(copy, buffer->radius_top, buffer->radius_bottom);
+	wlr_scene_buffer_set_opaque_region(copy, &buffer->opaque_region);
+	wlr_scene_buffer_set_opacity(copy, buffer->opacity);
+	wlr_scene_buffer_set_filter_mode(copy, buffer->filter_mode);
+	wlr_scene_buffer_set_transfer_function(copy, buffer->transfer_function);
+	wlr_scene_buffer_set_primaries(copy, buffer->primaries);
+	wlr_scene_buffer_set_source_box(copy, &buffer->src_box);
+	wlr_scene_buffer_set_transform(copy, buffer->transform);
+	wlr_scene_node_set_position(&copy->node, sx, sy);
+	copy->point_accepts_input = ghost_point_accepts_input;
+	wlr_scene_buffer_set_buffer(copy, buffer->buffer);
+}
+
+static void ghost_handle_tree_destroy(struct wl_listener *listener, void *data) {
+	struct sway_layer_ghost *ghost = wl_container_of(listener, ghost, tree_destroy);
+	wl_list_remove(&ghost->tree_destroy.link);
+	ghost->tree = NULL;
+}
+
+static void ghost_done(void *data) {
+	struct sway_layer_ghost *ghost = data;
+	if (ghost->tree) {
+		wl_list_remove(&ghost->tree_destroy.link);
+		wlr_scene_node_destroy(&ghost->tree->node);
+	}
+	animated_variable_release(&ghost->a);
+	free(ghost);
+}
+
+static void layer_surface_begin_fade_out(struct sway_layer_surface *surface) {
+	struct sway_animation_spec *spec = animation_get_spec(ANIMATION_FADE_OUT);
+	struct wlr_scene_tree *parent = surface->scene->tree->node.parent;
+	if (!spec || !surface->output || !surface->mapped || !parent) {
+		return;
+	}
+	struct sway_layer_ghost *ghost = calloc(1, sizeof(*ghost));
+	if (!ghost) {
+		return;
+	}
+	ghost->tree = wlr_scene_tree_create(parent);
+	if (!ghost->tree || !scene_descriptor_assign(&ghost->tree->node,
+			SWAY_SCENE_DESC_LAYER_GHOST, ghost)) {
+		if (ghost->tree) {
+			wlr_scene_node_destroy(&ghost->tree->node);
+		}
+		free(ghost);
+		return;
+	}
+	ghost->tree_destroy.notify = ghost_handle_tree_destroy;
+	wl_signal_add(&ghost->tree->node.events.destroy, &ghost->tree_destroy);
+	wlr_scene_node_for_each_buffer(&surface->scene->tree->node,
+		ghost_copy_iterator, ghost->tree);
+
+	animated_variable_init(&ghost->a, server.animation_manager,
+		surface->animation.a.value, ANIMATED_VARIABLE_FADE);
+	struct sway_animation_group *group = animation_group_create(
+		server.animation_manager, ghost_done, ghost);
+	const struct sway_animation_options options = {
+		.spec = spec,
+		.group = group,
+		.clock = output_animation_clock(surface->output),
+	};
+	animated_variable_set(&ghost->a, 0.0, &options);
+	// The ghost may be freed by now if there was nothing to animate
+	animation_group_commit(group);
+	animation_group_unref(group);
 }
 
 static struct sway_layer_surface *sway_layer_surface_create(
@@ -382,11 +518,14 @@ static void handle_map(struct wl_listener *listener, void *data) {
 		}
 		arrange_layers(surface->output);
 	}
+	layer_surface_begin_fade_in(surface);
 }
 
 static void handle_unmap(struct wl_listener *listener, void *data) {
 	struct sway_layer_surface *surface = wl_container_of(
 			listener, surface, unmap);
+	// This listener runs before the scene drops the buffers of the surface
+	layer_surface_begin_fade_out(surface);
 	struct sway_seat *seat;
 	wl_list_for_each(seat, &server.input->seats, link) {
 		if (seat->focused_layer == surface->layer_surface) {
@@ -612,7 +751,8 @@ void handle_layer_shell_surface(struct wl_listener *listener, void *data) {
 	surface->map.notify = handle_map;
 	wl_signal_add(&layer_surface->surface->events.map, &surface->map);
 	surface->unmap.notify = handle_unmap;
-	wl_signal_add(&layer_surface->surface->events.unmap, &surface->unmap);
+	// Insert it first: the fade out needs the buffers the scene removes on unmap
+	wl_list_insert(&layer_surface->surface->events.unmap.listener_list, &surface->unmap.link);
 	surface->new_popup.notify = handle_new_popup;
 	wl_signal_add(&layer_surface->events.new_popup, &surface->new_popup);
 

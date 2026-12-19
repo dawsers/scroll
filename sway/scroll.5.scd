@@ -137,12 +137,13 @@ The following commands may only be used in the configuration file.
 	*fade_in* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve used to animate an increase in opacity, also including
-	that of a new window while the *window_open* animation is happening.
+	that of a new window while the *window_open* animation is happening. It is
+	also used when a layer shell surface is mapped.
 
 	*fade_out* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve used to animate a decrease in opacity, also used
-	when a window is closing.
+	when a window is closing, or a layer shell surface is unmapped.
 
 	*gesture* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your

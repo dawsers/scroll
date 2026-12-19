@@ -1113,6 +1113,11 @@ static void animate_layer(struct wlr_scene_tree *tree,
 			SWAY_SCENE_DESC_LAYER_SHELL);
 		// surface could be null during destruction
 		if (!surface) {
+			struct sway_layer_ghost *ghost = scene_descriptor_try_get(node,
+				SWAY_SCENE_DESC_LAYER_GHOST);
+			if (ghost && !exclusive) {
+				layer_ghost_animate(ghost);
+			}
 			continue;
 		}
 
@@ -1123,6 +1128,8 @@ static void animate_layer(struct wlr_scene_tree *tree,
 		if ((surface->scene->layer_surface->current.exclusive_zone > 0) != exclusive) {
 			continue;
 		}
+
+		layer_surface_animate_opacity(surface);
 
 		if (surface->animation.w.target != 0.0 && surface->animation.h.target != 0.0) {
 			wlr_scene_node_for_each_buffer(&surface->tree->node, layer_surface_resize_iterator, surface);

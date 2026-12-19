@@ -37,7 +37,9 @@ struct sway_layer_surface {
 
 	struct {
 		struct sway_animated_variable x, y, w, h;
+		struct sway_animated_variable a; // opacity
 	} animation;
+	bool opacity_dirty; // the opacity has to be applied to the scene
 };
 
 struct sway_layer_popup {
@@ -67,6 +69,11 @@ struct wlr_layer_surface_v1 *toplevel_layer_surface_from_surface(
 void arrange_layers(struct sway_output *output);
 
 void destroy_layers(struct sway_output *output);
+
+// The last frame of a layer surface that is fading out
+struct sway_layer_ghost;
+void layer_ghost_animate(struct sway_layer_ghost *ghost);
+void layer_surface_animate_opacity(struct sway_layer_surface *surface);
 
 void layer_surface_get_box(struct sway_layer_surface *surface, struct wlr_box *box);
 
