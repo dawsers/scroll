@@ -1133,6 +1133,14 @@ static void animate_layer(struct wlr_scene_tree *tree,
 		struct wlr_box box = {0};
 		wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
 			surface->animation.w.value, surface->animation.h.value, &box);
+		// A surface covering the whole usable area (rofi, overlays) draws its
+		// content centered inside a transparent buffer. Scale it around the
+		// center instead of the top left corner, or the content flies in.
+		if (surface->animation.w.target >= usable_area->width &&
+				surface->animation.h.target >= usable_area->height) {
+			box.x += (surface->animation.w.target - surface->animation.w.value) / 2;
+			box.y += (surface->animation.h.target - surface->animation.h.value) / 2;
+		}
 		wlr_scene_node_set_position(&surface->scene->tree->node, box.x, box.y);
 
 		for (int i = 0; i < surface->layer_popups->length; ++i) {
