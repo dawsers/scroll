@@ -490,10 +490,34 @@ bool scene_nodes_in_box(struct wlr_scene_node *node, struct wlr_box *box,
 	return _scene_nodes_in_box(node, box, iterator, user_data, x, y);
 }
 
-static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
+static void region_translate_inner(pixman_region32_t *region, double x, double y) {
+	pixman_region32_translate(region, floor(x), floor(y));
+
+	pixman_region32_t shifted;
+	pixman_region32_init(&shifted);
+	if (x != floor(x)) {
+		pixman_region32_copy(&shifted, region);
+		pixman_region32_translate(&shifted, 1, 0);
+		pixman_region32_intersect(region, region, &shifted);
+	}
+	if (y != floor(y)) {
+		pixman_region32_copy(&shifted, region);
+		pixman_region32_translate(&shifted, 0, 1);
+		pixman_region32_intersect(region, region, &shifted);
+	}
+	pixman_region32_fini(&shifted);
+}
+
+static void scene_node_opaque_region(struct wlr_scene_node *node, double x, double y,
 		pixman_region32_t *opaque) {
 	double width, height;
 	scene_node_get_size(node, &width, &height);
+	const struct wlr_box inside = {
+		.x = ceil(x),
+		.y = ceil(y),
+		.width = fmax(floor(x + width) - ceil(x), 0.0),
+		.height = fmax(floor(y + height) - ceil(y), 0.0),
+	};
 
 	if (node->type == WLR_SCENE_NODE_RECT) {
 		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
@@ -517,8 +541,8 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
 
 		if (!scene_buffer->buffer_is_opaque) {
 			pixman_region32_copy(opaque, &scene_buffer->opaque_region);
-			pixman_region32_intersect_rect(opaque, opaque, 0, 0, round(width), round(height));
-			pixman_region32_translate(opaque, x, y);
+			region_translate_inner(opaque, x, y);
+			pixman_region32_intersect_rect(opaque, opaque, inside.x, inside.y, inside.width, inside.height);
 			return;
 		}
 	} else if (node->type == WLR_SCENE_NODE_DECORATION || node->type == WLR_SCENE_NODE_SHADOW) {
@@ -526,7 +550,7 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
 	}
 
 	pixman_region32_fini(opaque);
-	pixman_region32_init_rect(opaque, x, y, round(width), round(height));
+	pixman_region32_init_rect(opaque, inside.x, inside.y, inside.width, inside.height);
 }
 
 struct scene_update_data {
@@ -936,12 +960,6 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 
 	double width, height;
 	scene_node_get_size(node, &width, &height);
-	struct wlr_box box = {
-		.x = round(lx),
-		.y = round(ly),
-		.width = round(lx + width) - round(lx),
-		.height = round(ly + height) - round(ly)
-	};
 	const struct wlr_box bounds = {
 		.x = floor(lx),
 		.y = floor(ly),
@@ -960,7 +978,7 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	if (data->calculate_visibility && !scene_cbs.overview_workspaces_enabled()) {
 		pixman_region32_t opaque;
 		pixman_region32_init(&opaque);
-		scene_node_opaque_region(node, box.x, box.y, &opaque);
+		scene_node_opaque_region(node, lx, ly, &opaque);
 		pixman_region32_intersect(&opaque, &opaque, &node->visible);
 		pixman_region32_subtract(data->visible, data->visible, &opaque);
 		pixman_region32_fini(&opaque);
@@ -969,6 +987,12 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	update_node_update_outputs(node, data->outputs, NULL, NULL);
 #if WLR_HAS_XWAYLAND
 	if (data->restack_xwayland_surfaces) {
+		struct wlr_box box = {
+			.x = round(lx),
+			.y = round(ly),
+			.width = round(lx + width) - round(lx),
+			.height = round(ly + height) - round(ly)
+		};
 		restack_xwayland_surface(node, &box, data);
 	}
 #endif
