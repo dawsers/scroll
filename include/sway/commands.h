@@ -180,6 +180,7 @@ sway_cmd cmd_jump_labels_keys;
 sway_cmd cmd_jump_labels_scale;
 sway_cmd cmd_jump_labels_swallow;
 sway_cmd cmd_kill;
+sway_cmd cmd_layer_blur;
 sway_cmd cmd_layout_default_height;
 sway_cmd cmd_layout_default_width;
 sway_cmd cmd_layout_default_mode;

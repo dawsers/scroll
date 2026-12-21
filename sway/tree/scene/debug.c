@@ -7,7 +7,7 @@
 void wlr_scene_node_debug_print_info(struct wlr_scene_node *node, double x, double y) {
 	bool enabled = true;
 	if (enabled) {
-		static const char *names[5] = { "TREE", "RECT", "BUFFER", "DECORATION", "SHADOW" };
+		static const char *names[] = { "TREE", "RECT", "BUFFER", "DECORATION", "SHADOW", "BLUR" };
 		sway_log(SWAY_INFO, "Node type %s %g %g", names[node->type], x, y);
 		// Debug graph
 		if (scene_descriptor_try_get(node, SWAY_SCENE_DESC_BUFFER_TIMER)) {

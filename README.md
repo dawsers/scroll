@@ -16,8 +16,8 @@ supports some added features:
 
 * Animations: *scroll* supports very customizable animations.
 
-* *scroll* supports rounded borders and title bars, dimming of inactive
-  windows, and dynamic shadows with blur.
+* *scroll* supports rounded borders and title bars, blur for windows and layer
+  surfaces, dimming of inactive windows, and dynamic shadows with blur.
 
 * Content scaling: The content of individual windows can be scaled
   independently of the general output scale.
@@ -348,9 +348,9 @@ Modifying your `~/.bash_profile` like the following will let you start
 
 [[ -f ~/.bashrc ]] && . ~/.bashrc
 
-# If you want to use the vulkan renderer instead of the gles2 one (more
-# features, experimental, better performance) uncomment this line
-# export WLR_RENDERER=vulkan
+# If you want to use the gles2 renderer instead of the vulkan one (blur, HDR,
+# color profiles, better performance) uncomment this line
+# export WLR_RENDERER=gles2
 
 # Start scroll directly if you login from tty1
 if [ "$(tty)" = "/dev/tty1" ];then
@@ -460,14 +460,14 @@ read `man 5 scroll-output`
 
 *scroll* supports HDR like the latest version of *sway*.
 
-*scroll* can use two different renderers: gles2 (default) and vulkan. The
-vulkan renderer is experimental, but has better performance and supports more
-features, like advanced color profiles and **HDR**.
+*scroll* can use two different renderers: vulkan (default) and gles2. The
+vulkan renderer has better performance and supports more features, like
+advanced color profiles **HDR** and blur. *scroll* falls back to gles2 when
+vulkan is not available, or you can choose gles2 with
+`export WLR_RENDERER=gles2` in your `~/.bash_profile`.
 
-So, to enable HDR and advanced color profiles, you will have to use the vulkan
-renderer. Simply set `export WLR_RENDERER=vulkan` in your `~/.bash_profile` to
-choose the vulkan renderer over the default gles2 one, and then set `hdr on`
-in your monitor configuration as explained in `man 5 scroll-output`
+So, to enable HDR and advanced color profiles, you need the vulkan renderer.
+Set `hdr on` in your monitor configuration as explained in `man 5 scroll-output`
 
 
 ### Configuring Your Keyboard
@@ -524,7 +524,7 @@ titlebar_border_radius 8
 # the default decoration for windows has rounded borders of 12px radius
 default_decoration border_radius 12
 # These are all the options you can tweak for the default decoration
-# default_decoration border_radius 12 shadow true shadow_dynamic true shadow_size 40 shadow_blur 30 shadow_offset 40 40 shadow_color #00000070 dim false dim_color #00000040
+# default_decoration border_radius 12 shadow true shadow_dynamic true shadow_size 40 shadow_blur 30 shadow_offset 40 40 shadow_color #00000070 dim false dim_color #00000040 blur false blur_passes 2 blur_size 5
 
 # Use an inner gap of 4 and an outer gap of 20
 gaps inner 4
@@ -2027,7 +2027,8 @@ etc. The following options affect their properties.
 `default_decoration [border_radius <n>] [shadow true|false]
 [shadow_dynamic true|false]	[shadow_size <n>] [shadow_blur <n>]
 [shadow_offset x y]	[shadow_color #RRGGBBAA] [dim true|false]
-[dim_color #RRGGBBAA]`: Sets the default values for window decorations.
+[dim_color #RRGGBBAA] [blur true|false] [blur_passes <n>] [blur_size <n>]`:
+Sets the default values for window decorations.
 
 * `border radius`: Radius of the border, in pixels. Default is 0.
 * `shadow`: Turns on/off shadow casting for the window. Default is off.
@@ -2042,6 +2043,22 @@ shadows. Default is	30.
 Default is off.
 * `dim_color`: Color used to dim the content when the window is not in focus.
 Default is #00000040.
+* `blur`: Turns blur on/off. Default is off. Everything behind the window is
+blurred, other windows and the window's own shadow included, and it shows
+wherever the window is not opaque. It needs the vulkan renderer (default).
+With the `decoration` command it also accepts `toggle`. For example
+`bindsym $mod+b decoration blur toggle`, and it can be set per window
+with `for_window [app_id="kitty"] decoration blur true`.
+* `blur_passes`: How strong the blur is, from 1 to 8. Each pass doubles the
+radius of the blur. Default is 2.
+* `blur_size`: Fine control for the radius of the blur. It defines the distance
+between samples, in pixels, from 0 to 100. Default is 5.
+
+`layer_blur <namespace> true|false [passes <n>] [size <n>]`: Turns layer
+surface blur on/off. `namespace` defines the layer surface to configure, like
+`panel` for *scrollbar* (run `scrollmsg -t get_layer_surfaces` if you don't
+know the namespace of any layer surface you use). `passes` and `size` default
+to the values of `blur_passes` and `blur_size`.
 
 `titlebar_border_radius`: When title bars are enabled, this will set the
 radius of the top title bar borders. Default is 0.
@@ -2560,7 +2577,7 @@ insertion location.
 `center_horizontal_if_fits`, `center_vertical_if_fits`,
 `default_decoration`, `default_border csd`, `default_floating_border csd`,
 `focus_follows_mouse full`, `focus_wrapping stay`,
-`fullscreen_on_request default|layout`, `import`, `titlebar_border_radius`,
+`fullscreen_on_request default|layout`, `import`, `layer_blur`, `titlebar_border_radius`,
 `kill focused|unfocused|all`, `send_shortcut`, `workspace swap`,
 `virtual_output`, `workspace_special_close_on_empty`,
 `workspace_special_dim_color`, `workspace_special_hide_on_switch`,

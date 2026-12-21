@@ -356,6 +356,8 @@ static void handle_surface_commit(struct wl_listener *listener, void *data) {
 		}
 		cursor_rebase_all();
 	}
+
+	layer_surface_update_blur(surface);
 }
 
 static void handle_map(struct wl_listener *listener, void *data) {
@@ -382,6 +384,8 @@ static void handle_map(struct wl_listener *listener, void *data) {
 		}
 		arrange_layers(surface->output);
 	}
+
+	layer_surface_update_blur(surface);
 }
 
 static void handle_unmap(struct wl_listener *listener, void *data) {
@@ -394,6 +398,7 @@ static void handle_unmap(struct wl_listener *listener, void *data) {
 		}
 	}
 
+	layer_surface_update_blur(surface);
 	cursor_rebase_all();
 }
 
@@ -600,6 +605,13 @@ void handle_layer_shell_surface(struct wl_listener *listener, void *data) {
 	surface->output = output;
 	wl_list_insert(&output->layer_surfaces, &surface->link);
 
+	surface->blur = wlr_scene_blur_create(scene_surface->tree, 0, 0);
+	if (surface->blur) {
+		wlr_scene_node_set_enabled(&surface->blur->node, false);
+		// Below everything else
+		wlr_scene_node_lower_to_bottom(&surface->blur->node);
+	}
+
 	// now that the surface's output is known, we can advertise its scale
 	wlr_fractional_scale_v1_notify_scale(surface->layer_surface->surface,
 		layer_surface->output->scale);
@@ -625,6 +637,56 @@ void destroy_layers(struct sway_output *output) {
 	wl_list_for_each_safe(layer, layer_tmp, &output->layer_surfaces, link) {
 		layer->output = NULL;
 		wlr_layer_surface_v1_destroy(layer->layer_surface);
+	}
+}
+
+struct layer_blur_config *layer_blur_config_find(const char *namespace) {
+	if (!namespace) {
+		return NULL;
+	}
+	for (int i = 0; i < config->layer_blurs->length; ++i) {
+		struct layer_blur_config *layer_blur = config->layer_blurs->items[i];
+		if (strcmp(layer_blur->namespace, namespace) == 0) {
+			return layer_blur;
+		}
+	}
+	return NULL;
+}
+
+void layer_surface_update_blur(struct sway_layer_surface *surface) {
+	if (!surface->blur) {
+		return;
+	}
+
+	struct wlr_layer_surface_v1 *layer_surface = surface->layer_surface;
+	struct layer_blur_config *layer_blur =
+		layer_blur_config_find(layer_surface->namespace);
+	if (!layer_blur || !layer_blur->enabled || !layer_surface->surface->mapped) {
+		wlr_scene_node_set_enabled(&surface->blur->node, false);
+		return;
+	}
+
+	double width = layer_surface->surface->current.width;
+	double height = layer_surface->surface->current.height;
+	if (surface->animation.w.target != 0.0 && surface->animation.h.target != 0.0) {
+		width *= surface->animation.w.value > 0.0 ?
+			surface->animation.w.value / fmax(1.0, surface->animation.w.target) : 0.0;
+		height *= surface->animation.h.value > 0.0 ?
+			surface->animation.h.value / fmax(1.0, surface->animation.h.target) : 0.0;
+	}
+
+	wlr_scene_blur_set_size(surface->blur, width, height);
+	wlr_scene_blur_set_params(surface->blur, layer_blur->passes, layer_blur->size);
+	wlr_scene_node_set_enabled(&surface->blur->node, true);
+}
+
+void layer_surfaces_update_blur(void) {
+	for (int i = 0; i < root->outputs->length; ++i) {
+		struct sway_output *output = root->outputs->items[i];
+		struct sway_layer_surface *surface;
+		wl_list_for_each(surface, &output->layer_surfaces, link) {
+			layer_surface_update_blur(surface);
+		}
 	}
 }
 

@@ -504,6 +504,7 @@ static void animate_view(struct sway_container *con,
 		wlr_scene_node_set_enabled(&con->title_bar.tree->node, false);
 		wlr_scene_node_set_enabled(&con->decoration.full->node, false);
 		wlr_scene_node_set_enabled(&con->shadow->node, false);
+		wlr_scene_node_set_enabled(&con->blur->node, false);
 		wlr_scene_node_reparent(&con->view->scene_tree->node, con->content_tree);
 		wlr_scene_node_set_position(&con->view->output_handler->node, 0, 0);
 		wlr_scene_buffer_set_dest_size(con->view->output_handler, width, height);
@@ -611,6 +612,17 @@ static void animate_view(struct sway_container *con,
 		con->pending.decoration.shadow_size,
 		con->pending.decoration.shadow_blur, shadow_offset, shadow_color);
 	wlr_scene_node_set_enabled(&con->decoration.full->node, true);
+
+	struct wlr_scene_blur *blur = con->blur;
+	wlr_scene_node_set_position(&blur->node, decoration->node.x, decoration->node.y);
+	wlr_scene_blur_set_size(blur, width, height);
+	wlr_scene_blur_set_radius(blur, decoration->title_bar ?
+		decoration->title_bar_border_radius : decoration->border_radius,
+		decoration->border_radius);
+	wlr_scene_blur_set_params(blur, con->pending.decoration.blur_passes,
+		con->pending.decoration.blur_size * scale);
+	wlr_scene_blur_set_alpha(blur, shadow_alpha);
+	wlr_scene_node_set_enabled(&blur->node, con->pending.decoration.blur);
 
 	// make sure to reparent, it's possible that the client just came out of
 	// fullscreen mode where the parent of the surface is not the container
@@ -733,6 +745,7 @@ static void arrange_fullscreen(struct wlr_scene_tree *tree,
 		// if we only care about the view, disable any decorations
 		wlr_scene_node_set_enabled(&fs->scene_tree->node, false);
 		wlr_scene_node_set_enabled(&fs->shadow->node, false);
+		wlr_scene_node_set_enabled(&fs->blur->node, false);
 	} else {
 		fs_node = &fs->scene_tree->node;
 		container_clear_clip(fs);
@@ -1134,6 +1147,7 @@ static void animate_layer(struct wlr_scene_tree *tree,
 		wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
 			surface->animation.w.value, surface->animation.h.value, &box);
 		wlr_scene_node_set_position(&surface->scene->tree->node, box.x, box.y);
+		layer_surface_update_blur(surface);
 
 		for (int i = 0; i < surface->layer_popups->length; ++i) {
 			struct sway_layer_popup *popup = surface->layer_popups->items[i];
@@ -1436,6 +1450,11 @@ static void animate_unmapped_views(void) {
 			wlr_scene_shadow_set_properties(shadow, shadow->width,
 				shadow->height, true, shadow->dynamic, shadow->size,
 				shadow->blur, shadow->offset, color);
+		}
+		if (container->blur) {
+			const double opaque = fmax(a->origin, a->target);
+			wlr_scene_blur_set_alpha(container->blur, opaque > 0.0 ?
+				fmin(fmax(a->value / opaque, 0.0), 1.0) : 0.0f);
 		}
 		view_reconfigure(view);
 	}

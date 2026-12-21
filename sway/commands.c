@@ -87,6 +87,7 @@ static const struct cmd_handler handlers[] = {
 	{ "import", cmd_import },
 	{ "infinite_speed_scale", cmd_infinite_speed_scale },
 	{ "input", cmd_input },
+	{ "layer_blur", cmd_layer_blur },
 	{ "lua", cmd_lua },
 	{ "lua_eval", cmd_lua_eval },
 	{ "mode", cmd_mode },

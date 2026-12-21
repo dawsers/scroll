@@ -5,6 +5,10 @@ vulkan_shaders_src = [
 	'decoration.frag',
 	'shadow.frag',
 	'output.frag',
+	'blur.vert',
+	'blur_down.frag',
+	'blur_up.frag',
+	'blur.frag',
 ]
 
 vulkan_shaders = []

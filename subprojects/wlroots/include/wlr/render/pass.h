@@ -46,6 +46,13 @@ struct wlr_buffer_pass_options {
 	 */
 	struct wlr_drm_syncobj_timeline *signal_timeline;
 	uint64_t signal_point;
+
+	/* If set, the render pass can draw anywhere, but only this region of the
+	 * buffer will be written. Everything drawn outside is scratch.
+	 *
+	 * This is required for blur. It reads what has been drawn around the area
+	 * it blurs, but only the committed_region will be seen. */
+	const pixman_region32_t *commit_region;
 };
 
 /**
@@ -217,5 +224,46 @@ struct wlr_render_shadow_options {
  */
 void wlr_render_pass_add_shadow(struct wlr_render_pass *render_pass,
 	const struct wlr_render_shadow_options *options);
+
+/* Maximum number of passes of a blur */
+#define WLR_RENDER_BLUR_MAX_PASSES 8
+
+struct wlr_render_blur_options {
+	/* Rectangle coordinates */
+	struct wlr_box box;
+	/* Clip region, leave NULL to disable clipping */
+	const pixman_region32_t *clip;
+	/* Output transformation */
+	bool swap_xy;
+	bool flip_x, flip_y;
+	/* Radii for the top and bottom edge of the rectangle */
+	float radius_top;
+	float radius_bottom;
+	/* Strength of the effect, between 0 (nothing) and 1 */
+	float alpha;
+	/* Number of times the image is halved, between 1 and
+	 * WLR_RENDER_BLUR_MAX_PASSES. Each pass doubles the radius of the blur. */
+	int passes;
+	/* Distance between samples, in pixels of each pass */
+	float size;
+};
+
+/**
+ * Blur what has been rendered so far, inside a rectangle.
+ *
+ * The render pass must have been started with a commit region where it stores
+ * the image to blur. That is the unoccluded region, grown by wlr_render_blur_reach().
+ *
+ * Support for this feature is advertised by features.blur in struct
+ * wlr_renderer. Renderers without it ignore the call.
+ */
+void wlr_render_pass_add_blur(struct wlr_render_pass *render_pass,
+	const struct wlr_render_blur_options *options);
+
+/**
+ * Get the distance, in pixels, defining the area blur needs to read when
+ * computing a pixel value.
+ */
+int wlr_render_blur_get_distance(int passes, float size);
 
 #endif

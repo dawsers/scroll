@@ -62,7 +62,7 @@ static bool scene_node_at_tree(struct wlr_scene_tree *tree,
 
 static bool scene_node_at(struct wlr_scene_node *node, double lx, double ly,
 		struct wlr_scene_node_at_data *data) {
-	if (node->type == WLR_SCENE_NODE_SHADOW) {
+	if (node->type == WLR_SCENE_NODE_SHADOW || node->type == WLR_SCENE_NODE_BLUR) {
 		return false;
 	}
 	struct sway_workspace *special = scene_descriptor_try_get(node, SWAY_SCENE_DESC_SPECIAL_DIM);

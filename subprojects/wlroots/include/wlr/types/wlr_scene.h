@@ -101,6 +101,7 @@ enum wlr_scene_node_type {
 	WLR_SCENE_NODE_BUFFER,
 	WLR_SCENE_NODE_DECORATION,
 	WLR_SCENE_NODE_SHADOW,
+	WLR_SCENE_NODE_BLUR,
 };
 
 struct wlr_scene_node_info {
@@ -130,6 +131,7 @@ struct wlr_scene_node {
 
 	struct {
 		pixman_region32_t visible;
+		pixman_region32_t unoccluded;
 	} WLR_PRIVATE;
 
 	struct wlr_scene_node_info info;
@@ -177,6 +179,8 @@ struct wlr_scene {
 		bool direct_scanout;
 		bool calculate_visibility;
 		bool highlight_transparent_region;
+
+		size_t blur_nodes;
 	} WLR_PRIVATE;
 };
 
@@ -233,6 +237,15 @@ struct wlr_scene_shadow {
 	double blur;
 	double offset[2];
 	float color[4];
+};
+
+struct wlr_scene_blur {
+	struct wlr_scene_node node;
+	double width, height;
+	float radius_top, radius_bottom;
+	float alpha;
+	int passes; // each pass doubles the radius
+	float size; // distance between samples in layout pixels
 };
 
 struct wlr_scene_outputs_update_event {
@@ -362,6 +375,11 @@ struct wlr_scene_output {
 		uint64_t in_point;
 		struct wlr_drm_syncobj_timeline *out_timeline;
 		uint64_t out_point;
+
+		// Region the blur nodes read to compute blur, in layout coordinates
+		pixman_region32_t blur_halo;
+		// We are rendering with blur, so the buffers may contain blur data
+		bool blur_scratch;
 	} WLR_PRIVATE;
 };
 
@@ -694,6 +712,39 @@ struct wlr_scene_shadow *wlr_scene_shadow_create(struct wlr_scene_tree *parent,
 void wlr_scene_shadow_set_properties(struct wlr_scene_shadow *shadow,
 	double width, double height, bool enabled, bool dynamic,
 	double size, double blur, const double offset[static 2], float color[4]);
+
+/**
+ * Add a node that blurs what is below it to the scene-graph.
+ *
+ * It is created with one pass, a size of 1 and full alpha.
+ */
+struct wlr_scene_blur *wlr_scene_blur_create(struct wlr_scene_tree *parent,
+	double width, double height);
+
+/**
+ * Set the width and height of an existing blur node.
+ */
+void wlr_scene_blur_set_size(struct wlr_scene_blur *blur, double width, double height);
+
+/**
+ * Set the radii of the corners of an existing blur node.
+ */
+void wlr_scene_blur_set_radius(struct wlr_scene_blur *blur,
+	float radius_top, float radius_bottom);
+
+/**
+ * Set the alpha of an existing blur node, between 0 and 1.
+ */
+void wlr_scene_blur_set_alpha(struct wlr_scene_blur *blur, float alpha);
+
+/**
+ * Set the parameters of an existing blur node.
+ *
+ * `passes` is the number of times the image is halved, between 1 and
+ * WLR_RENDER_BLUR_MAX_PASSES, or 0 for no blur. Each pass doubles the radius.
+ * `size` is the distance between samples, in layout pixels, for finer control.
+ */
+void wlr_scene_blur_set_params(struct wlr_scene_blur *blur, int passes, float size);
 
 /**
  * Add a node displaying a buffer to the scene-graph.

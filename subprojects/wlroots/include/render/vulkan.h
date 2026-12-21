@@ -10,6 +10,7 @@
 #include <wlr/render/color.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/interface.h>
+#include <wlr/render/pass.h>
 #include <wlr/util/addon.h>
 #include "util/rect_union.h"
 
@@ -233,6 +234,8 @@ struct wlr_vk_render_format_setup {
 	VkPipeline output_pipe_gamma22;
 	VkPipeline output_pipe_bt1886;
 
+	VkPipeline blur_pipe;
+
 	struct wlr_vk_renderer *renderer;
 	struct wl_list pipelines; // struct wlr_vk_pipeline.link
 };
@@ -283,6 +286,10 @@ struct wlr_vk_render_buffer {
 		VkDescriptorSet blend_descriptor_set;
 		struct wlr_vk_descriptor_pool *blend_attachment_pool;
 		bool blend_transitioned;
+
+		// To sample the blend image for blur
+		VkDescriptorSet blend_sample_ds;
+		struct wlr_vk_descriptor_pool *blend_sample_pool;
 	} two_pass;
 };
 
@@ -309,6 +316,26 @@ struct wlr_vk_command_buffer {
 };
 
 #define VULKAN_COMMAND_BUFFERS_CAP 64
+
+// One level of a blur pyramid
+struct wlr_vk_blur_level {
+	uint32_t width, height;
+	VkImage image;
+	VkDeviceMemory memory;
+	VkImageView view;
+	VkFramebuffer framebuffer;
+	// to sample it
+	VkDescriptorSet ds;
+	struct wlr_vk_descriptor_pool *ds_pool;
+	bool initialized;
+};
+
+struct wlr_vk_blur_pyramid {
+	struct wl_list link; // wlr_vk_renderer.blur.pyramids
+	uint32_t width, height; // of the buffer
+	int levels_len;
+	struct wlr_vk_blur_level levels[WLR_RENDER_BLUR_MAX_PASSES];
+};
 
 // Vulkan wlr_renderer implementation on top of a wlr_vk_device.
 struct wlr_vk_renderer {
@@ -384,6 +411,21 @@ struct wlr_vk_renderer {
 	VkDescriptorSetLayout shadow_ds_layout;
 
 	struct wl_list objects;
+
+	struct {
+		VkSampler sampler;
+		VkDescriptorSetLayout ds_layout;
+		VkPipelineLayout pipe_layout;
+		VkShaderModule vert_module;
+		VkShaderModule down_module;
+		VkShaderModule up_module;
+		VkShaderModule frag_module;
+		// for the pyramids' levels
+		VkRenderPass render_pass;
+		VkPipeline down_pipe;
+		VkPipeline up_pipe;
+		struct wl_list pyramids; // wlr_vk_blur_pyramid.link
+	} blur;
 };
 
 // vertex shader push constant range data
@@ -446,6 +488,19 @@ struct wlr_vk_frag_output_pcr_data {
 	float lut_3d_scale;
 };
 
+struct wlr_vk_frag_blur_pcr_data {
+	float box[4];
+	float src_size[2]; // of the image being sampled
+	float size;
+	float alpha;
+	float radius_top;
+	float radius_bottom;
+	int swap_xy;
+	int flip_x;
+	int flip_y;
+	float pad[3];
+};
+
 struct wlr_vk_texture_view {
 	struct wl_list link; // struct wlr_vk_texture.views
 	const struct wlr_vk_pipeline_layout *layout;
@@ -505,6 +560,10 @@ struct wlr_vk_render_pass {
 	bool two_pass; // rendering via intermediate blending buffer
 	struct wlr_color_transform *color_transform;
 
+	// If set, render only to the commit_region of the buffer
+	bool has_commit_region;
+	pixman_region32_t commit_region;
+
 	struct wlr_drm_syncobj_timeline *signal_timeline;
 	uint64_t signal_point;
 
@@ -515,6 +574,11 @@ struct wlr_vk_render_pass {
 
 struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *renderer,
 	struct wlr_vk_render_buffer *buffer, const struct wlr_buffer_pass_options *options);
+
+bool vulkan_blur_init(struct wlr_vk_renderer *renderer);
+void vulkan_blur_finish(struct wlr_vk_renderer *renderer);
+void vulkan_render_pass_add_blur(struct wlr_vk_render_pass *pass,
+	const struct wlr_render_blur_options *options);
 
 // Suballocates a buffer span with the given size from the staging ring buffer
 // that is mapped for CPU access. vulkan_stage_mark_submit must be called after

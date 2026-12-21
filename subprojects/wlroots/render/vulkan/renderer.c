@@ -186,6 +186,7 @@ static void destroy_render_format_setup(struct wlr_vk_renderer *renderer,
 	vkDestroyPipeline(dev, setup->output_pipe_lut3d, NULL);
 	vkDestroyPipeline(dev, setup->output_pipe_gamma22, NULL);
 	vkDestroyPipeline(dev, setup->output_pipe_bt1886, NULL);
+	vkDestroyPipeline(dev, setup->blur_pipe, NULL);
 
 	struct wlr_vk_pipeline *pipeline, *tmp_pipeline;
 	wl_list_for_each_safe(pipeline, tmp_pipeline, &setup->pipelines, link) {
@@ -790,6 +791,10 @@ static void destroy_render_buffer(struct wlr_vk_render_buffer *buffer) {
 		vulkan_free_ds(buffer->renderer, buffer->two_pass.blend_attachment_pool,
 			buffer->two_pass.blend_descriptor_set);
 	}
+	if (buffer->two_pass.blend_sample_pool) {
+		vulkan_free_ds(buffer->renderer, buffer->two_pass.blend_sample_pool,
+			buffer->two_pass.blend_sample_ds);
+	}
 
 	vkDestroyImage(dev, buffer->image, NULL);
 	for (size_t i = 0u; i < buffer->mem_count; ++i) {
@@ -862,7 +867,9 @@ bool vulkan_setup_two_pass_framebuffer(struct wlr_vk_render_buffer *buffer,
 		.tiling = VK_IMAGE_TILING_OPTIMAL,
 		.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
 		.extent = (VkExtent3D) { dmabuf->width, dmabuf->height, 1 },
-		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
+		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT |
+			// sampled by the blur pass
+			VK_IMAGE_USAGE_SAMPLED_BIT,
 	};
 
 	res = vkCreateImage(dev, &img_info, NULL, &buffer->two_pass.blend_image);
@@ -1327,6 +1334,8 @@ static void vulkan_destroy(struct wlr_renderer *wlr_renderer) {
 			&renderer->render_format_setups, link) {
 		destroy_render_format_setup(renderer, setup);
 	}
+
+	vulkan_blur_finish(renderer);
 
 	struct wlr_vk_descriptor_pool *pool, *tmp_pool;
 	wl_list_for_each_safe(pool, tmp_pool, &renderer->descriptor_pools, link) {
@@ -2800,15 +2809,22 @@ static struct wlr_vk_render_format_setup *find_or_create_render_setup(
 				.dstAccessMask = VK_ACCESS_UNIFORM_READ_BIT |
 					VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
 					VK_ACCESS_INDIRECT_COMMAND_READ_BIT |
-					VK_ACCESS_SHADER_READ_BIT,
+					VK_ACCESS_SHADER_READ_BIT |
+					// to load/clear the blend image when blur restarts the render pass
+					VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+					VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 			},
 			{
 				.srcSubpass = 0,
 				.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 				.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 				.dstSubpass = 1,
-				.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-				.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+				.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+					// for the blur pass
+					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+				.dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
+					// for the blur pass
+					VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 				.dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT,
 			},
 			{
@@ -3034,6 +3050,11 @@ struct wlr_renderer *vulkan_renderer_create_for_device(struct wlr_vk_device *dev
 
 	if (!init_static_render_data(renderer)) {
 		goto error;
+	}
+
+	renderer->wlr_renderer.features.blur = vulkan_blur_init(renderer);
+	if (!renderer->wlr_renderer.features.blur) {
+		wlr_log(WLR_ERROR, "Failed to set up blur, it will not be available");
 	}
 
 	VkCommandPoolCreateInfo cpool_info = {

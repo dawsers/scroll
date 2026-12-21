@@ -231,23 +231,6 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 
 	bool own_drm_fd = false;
 
-	if ((is_auto && WLR_HAS_GLES2_RENDERER) || strcmp(renderer_name, "gles2") == 0) {
-		if (!open_preferred_drm_fd(backend, &drm_fd, &own_drm_fd)) {
-			log_creation_failure(is_auto, "Cannot create GLES2 renderer: no DRM FD available");
-		} else {
-#if WLR_HAS_GLES2_RENDERER
-			renderer = wlr_gles2_renderer_create_with_drm_fd(drm_fd);
-#else
-			wlr_log(WLR_ERROR, "Cannot create GLES renderer: disabled at compile-time");
-#endif
-			if (renderer) {
-				goto out;
-			} else {
-				log_creation_failure(is_auto, "Failed to create a GLES2 renderer");
-			}
-		}
-	}
-
 	if ((is_auto && WLR_HAS_VULKAN_RENDERER) || strcmp(renderer_name, "vulkan") == 0) {
 		if (!open_preferred_drm_fd(backend, &drm_fd, &own_drm_fd)) {
 			log_creation_failure(is_auto, "Cannot create Vulkan renderer: no DRM FD available");
@@ -261,6 +244,23 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 				goto out;
 			} else {
 				log_creation_failure(is_auto, "Failed to create a Vulkan renderer");
+			}
+		}
+	}
+
+	if ((is_auto && WLR_HAS_GLES2_RENDERER) || strcmp(renderer_name, "gles2") == 0) {
+		if (!open_preferred_drm_fd(backend, &drm_fd, &own_drm_fd)) {
+			log_creation_failure(is_auto, "Cannot create GLES2 renderer: no DRM FD available");
+		} else {
+#if WLR_HAS_GLES2_RENDERER
+			renderer = wlr_gles2_renderer_create_with_drm_fd(drm_fd);
+#else
+			wlr_log(WLR_ERROR, "Cannot create GLES renderer: disabled at compile-time");
+#endif
+			if (renderer) {
+				goto out;
+			} else {
+				log_creation_failure(is_auto, "Failed to create a GLES2 renderer");
 			}
 		}
 	}

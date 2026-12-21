@@ -336,6 +336,16 @@ enum smart_gaps_mode {
 };
 
 /**
+ * Stores the blur configuration of namespace's layer surfaces
+ */
+struct layer_blur_config {
+	char *namespace;
+	bool enabled;
+	int passes;
+	double size;
+};
+
+/**
  * Stores configuration for a workspace, regardless of whether the workspace
  * exists.
  */
@@ -703,7 +713,12 @@ struct sway_config {
 		int shadow_blur;
 		int shadow_offset[2];
 		float shadow_color[4];
+		bool blur;
+		int blur_passes;
+		double blur_size;
 	} decoration;
+
+	list_t *layer_blurs; // struct layer_blur_config
 
 	struct sway_lua lua;
 
@@ -874,6 +889,12 @@ void free_bar_binding(struct bar_binding *binding);
 void free_workspace_config(struct workspace_config *wsc);
 
 void free_virtual_output_config(struct virtual_output_config *voc);
+
+/**
+ * Returns the blur configuration of the layer surfaces of `namespace`, or
+ * NULL if there is none.
+ */
+struct layer_blur_config *layer_blur_config_find(const char *namespace);
 
 /**
  * Updates the value of config->font_height based on the metrics for title's

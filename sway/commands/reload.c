@@ -2,6 +2,7 @@
 #include "sway/commands.h"
 #include "sway/config.h"
 #include "sway/ipc-server.h"
+#include "sway/layers.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/view.h"
@@ -48,6 +49,8 @@ static void do_reload(void *data) {
 	list_free_items_and_destroy(bar_ids);
 
 	root_for_each_container(title_bar_update_iterator, NULL);
+
+	layer_surfaces_update_blur();
 
 	virtual_outputs_apply_config();
 

@@ -30,6 +30,7 @@ struct sway_layer_surface {
 	struct wlr_scene_layer_surface_v1 *scene;
 	struct wlr_scene_tree *tree;
 	struct wlr_layer_surface_v1 *layer_surface;
+	struct wlr_scene_blur *blur;
 
 	list_t *layer_popups;
 	struct sway_layer_surface_state current;
@@ -71,6 +72,10 @@ void destroy_layers(struct sway_output *output);
 void layer_surface_get_box(struct sway_layer_surface *surface, struct wlr_box *box);
 
 void layer_popup_get_box(struct sway_layer_popup *popup, struct wlr_box *box);
+
+void layer_surface_update_blur(struct sway_layer_surface *surface);
+
+void layer_surfaces_update_blur(void);
 
 /**
  * Destroy a layer surface or popup that was left alive by its destroy handler

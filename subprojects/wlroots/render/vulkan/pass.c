@@ -84,6 +84,7 @@ static void render_pass_destroy(struct wlr_vk_render_pass *pass) {
 	wlr_color_transform_unref(pass->color_transform);
 	wlr_drm_syncobj_timeline_unref(pass->signal_timeline);
 	rect_union_finish(&pass->updated_region);
+	pixman_region32_fini(&pass->commit_region);
 	wl_array_release(&pass->textures);
 	free(pass);
 }
@@ -271,6 +272,12 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 			0, ds_len, ds, 0, NULL);
 
 		const pixman_region32_t *clip = rect_union_evaluate(&pass->updated_region);
+		pixman_region32_t commit;
+		pixman_region32_init(&commit);
+		if (pass->has_commit_region) {
+			pixman_region32_intersect(&commit, clip, &pass->commit_region);
+			clip = &commit;
+		}
 		int clip_rects_len;
 		const pixman_box32_t *clip_rects = pixman_region32_rectangles(
 			clip, &clip_rects_len);
@@ -280,6 +287,7 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 			vkCmdSetScissor(render_cb->vk, 0, 1, &rect);
 			vkCmdDraw(render_cb->vk, 4, 1, 0, 0);
 		}
+		pixman_region32_fini(&commit);
 	}
 
 	vkCmdEndRenderPass(render_cb->vk);
@@ -1169,12 +1177,18 @@ static void render_pass_add_shadow(struct wlr_render_pass *wlr_pass,
 	pixman_region32_fini(&clip);
 }
 
+static void render_pass_add_blur(struct wlr_render_pass *wlr_pass,
+		const struct wlr_render_blur_options *options) {
+	vulkan_render_pass_add_blur(get_render_pass(wlr_pass), options);
+}
+
 static const struct wlr_render_pass_impl render_pass_impl = {
 	.submit = render_pass_submit,
 	.add_rect = render_pass_add_rect,
 	.add_texture = render_pass_add_texture,
 	.add_decoration = render_pass_add_decoration,
 	.add_shadow = render_pass_add_shadow,
+	.add_blur = render_pass_add_blur,
 };
 
 
@@ -1426,6 +1440,10 @@ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *rend
 	bool using_linear_pathway = inv_eotf == WLR_COLOR_TRANSFER_FUNCTION_EXT_LINEAR;
 	bool using_srgb_pathway = inv_eotf == WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
 		buffer->srgb.out.framebuffer != VK_NULL_HANDLE;
+	if (options != NULL && options->commit_region != NULL) {
+		using_linear_pathway = false;
+		using_srgb_pathway = false;
+	}
 	bool using_two_pass_pathway = !using_linear_pathway && !using_srgb_pathway;
 
 	if (using_linear_pathway && !buffer->linear.out.image_view) {
@@ -1489,6 +1507,12 @@ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *rend
 	}
 
 	rect_union_init(&pass->updated_region);
+
+	pixman_region32_init(&pass->commit_region);
+	if (options != NULL && options->commit_region != NULL) {
+		pass->has_commit_region = true;
+		pixman_region32_copy(&pass->commit_region, options->commit_region);
+	}
 
 	struct wlr_vk_command_buffer *cb = vulkan_acquire_command_buffer(renderer);
 	if (cb == NULL) {

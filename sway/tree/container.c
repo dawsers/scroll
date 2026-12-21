@@ -111,6 +111,17 @@ struct sway_container *container_create(struct sway_view *view) {
 		// We set the title bar at the top and the shadow at the bottom
 		wlr_scene_node_lower_to_bottom(&c->shadow->node);
 		wlr_scene_node_raise_to_top(&c->title_bar.tree->node);
+		if (!failed) {
+			c->blur = wlr_scene_blur_create(c->decoration.tree, 0, 0);
+			if (c->blur) {
+				wlr_scene_node_set_enabled(&c->blur->node, false);
+				// The blur is right above the shadow so it can blur it too
+				wlr_scene_node_place_above(&c->blur->node, &c->shadow->node);
+			} else {
+				sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_blur");
+				failed = true;
+			}
+		}
 	}
 
 	if (!failed && !scene_descriptor_assign(&c->scene_tree->node,

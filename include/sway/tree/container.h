@@ -94,6 +94,9 @@ struct sway_container_state {
 		float shadow_color_r, shadow_color_g, shadow_color_b, shadow_color_a;
 		bool dim;
 		float dim_color_r, dim_color_g, dim_color_b, dim_color_a;
+		bool blur;
+		int blur_passes;
+		double blur_size;
 	} decoration;
 
 	// These are in layout coordinates.
@@ -127,6 +130,7 @@ struct sway_container {
 	} decoration;
 
 	struct wlr_scene_shadow *shadow;
+	struct wlr_scene_blur *blur;
 
 	struct {
 		struct wlr_scene_tree *tree;
