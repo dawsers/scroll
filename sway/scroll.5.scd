@@ -87,6 +87,12 @@ The following commands may only be used in the configuration file.
 	scales the content of the container to the animated size of the container.
 	This makes the transitions smoother, but the content may be deformed
 	while animating.
+	The style also applies to layer shell surfaces: with _clip_, they are
+	clipped to their animated size instead of scaled. Layer surfaces that do not
+	reserve space (panels, launchers, overlays) are animated around the center of
+	their final box, while the ones with an exclusive zone (bars) keep growing
+	from their anchored edge. Popups of layer shell surfaces
+	are not animated with _clip_.
 
 	*default* enabled [duration] [var animation curve] [off animation curve]
 	Default is _yes 300 var 3 [ 0.215 0.61 0.355 1 ]_.
@@ -137,12 +143,14 @@ The following commands may only be used in the configuration file.
 	*fade_in* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve used to animate an increase in opacity, also including
-	that of a new window while the *window_open* animation is happening.
+	that of a new window while the *window_open* animation is happening. It is
+	also used when a layer shell surface is mapped.
 
 	*fade_out* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your
 	config. It is the curve used to animate a decrease in opacity, also used
-	when a window is closing.
+	when a window is closing, or a layer shell surface is unmapped, if
+	*layer_shell* animations are enabled.
 
 	*gesture* enabled [duration] [var animation curve] [off animation curve]
 	Default is not defined, so it uses _default_ unless you set one up in your

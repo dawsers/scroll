@@ -1075,8 +1075,9 @@ static void layer_surface_resize_iterator(struct wlr_scene_buffer *buffer,
 		int sx, int sy, void *user_data) {
 	struct sway_layer_surface *surface = user_data;
 	const double total_scale = 1.0;
-	const double wscale = surface->animation.w.value > 0.0 ? surface->animation.w.value / fmax(1.0, surface->animation.w.target) : 0.0;
-	const double hscale = surface->animation.h.value > 0.0 ? surface->animation.h.value / fmax(1.0, surface->animation.h.target) : 0.0;
+	const bool clip = animation_get_config()->style == ANIM_STYLE_CLIP;
+	const double wscale = clip ? 1.0 : surface->animation.w.value > 0.0 ? surface->animation.w.value / fmax(1.0, surface->animation.w.target) : 0.0;
+	const double hscale = clip ? 1.0 : surface->animation.h.value > 0.0 ? surface->animation.h.value / fmax(1.0, surface->animation.h.target) : 0.0;
 	struct wlr_scene_surface *scene_surface = wlr_scene_surface_try_from_buffer(buffer);
 	wlr_scene_surface_resize(scene_surface, total_scale, wscale, hscale, 0.0f, 0.0f);
 }
@@ -1087,10 +1088,16 @@ static void layer_popup_resize_iterator(struct wlr_scene_buffer *buffer,
 	const double total_scale = 1.0;
 	const double width = fmax(1.0, popup->animation.w.value);
 	const double height = fmax(1.0, popup->animation.h.value);
-	const double wscale = width / fmax(1.0, popup->animation.w.target);
-	const double hscale = height / fmax(1.0, popup->animation.h.target);
+	const bool clip = animation_get_config()->style == ANIM_STYLE_CLIP;
+	const double wscale = clip ? 1.0 : width / fmax(1.0, popup->animation.w.target);
+	const double hscale = clip ? 1.0 : height / fmax(1.0, popup->animation.h.target);
 	struct wlr_scene_surface *scene_surface = wlr_scene_surface_try_from_buffer(buffer);
 	wlr_scene_surface_resize(scene_surface, total_scale, wscale, hscale, 0.0f, 0.0f);
+	if (clip) {
+		// Popups keep their size and position while their surface animates
+		wlr_scene_node_set_position(&buffer->node, 0, 0);
+		return;
+	}
 	double x, y;
 	if (popup->toplevel->layer_surface->current.desired_height == 0) {
 		x = popup->pending.x >= popup->toplevel->pending.x ? 0.0: popup->animation.w.target - width;
@@ -1105,6 +1112,34 @@ static void layer_popup_resize_iterator(struct wlr_scene_buffer *buffer,
 	wlr_scene_node_set_position(&buffer->node, x, y);
 }
 
+// Clips the content of a layer surface to its animated size, starting at
+// (x, y). A negative x removes the clip.
+static void layer_surface_set_clip(struct sway_layer_surface *surface,
+		double x, double y) {
+	struct wlr_scene_node *node;
+	wl_list_for_each(node, &surface->scene->tree->children, link) {
+		if (node->type != WLR_SCENE_NODE_TREE) {
+			continue;
+		}
+		const bool animating =
+			surface->animation.w.value != surface->animation.w.target ||
+			surface->animation.h.value != surface->animation.h.target;
+		if (x < 0.0 || !animating) {
+			wlr_scene_subsurface_tree_set_clip(node, NULL);
+		} else {
+			// clip == {0} means no clipping, so use at least 1
+			struct wlr_box clip = {
+				.x = (int) round(x),
+				.y = (int) round(y),
+				.width = (int) fmax(1.0, round(surface->animation.w.value)),
+				.height = (int) fmax(1.0, round(surface->animation.h.value)),
+			};
+			wlr_scene_subsurface_tree_set_clip(node, &clip);
+		}
+		return;
+	}
+}
+
 static void animate_layer(struct wlr_scene_tree *tree,
 		const struct wlr_box *full_area, struct wlr_box *usable_area, bool exclusive) {
 	struct wlr_scene_node *node;
@@ -1113,6 +1148,11 @@ static void animate_layer(struct wlr_scene_tree *tree,
 			SWAY_SCENE_DESC_LAYER_SHELL);
 		// surface could be null during destruction
 		if (!surface) {
+			struct sway_layer_ghost *ghost = scene_descriptor_try_get(node,
+				SWAY_SCENE_DESC_LAYER_GHOST);
+			if (ghost && !exclusive) {
+				layer_ghost_animate(ghost);
+			}
 			continue;
 		}
 
@@ -1124,6 +1164,8 @@ static void animate_layer(struct wlr_scene_tree *tree,
 			continue;
 		}
 
+		layer_surface_animate_opacity(surface);
+
 		if (surface->animation.w.target != 0.0 && surface->animation.h.target != 0.0) {
 			wlr_scene_node_for_each_buffer(&surface->tree->node, layer_surface_resize_iterator, surface);
 		} else {
@@ -1131,8 +1173,33 @@ static void animate_layer(struct wlr_scene_tree *tree,
 			surface->animation.h.value = surface->layer_surface->current.desired_height;
 		}
 		struct wlr_box box = {0};
-		wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
-			surface->animation.w.value, surface->animation.h.value, &box);
+		const bool clip = animation_get_config()->style == ANIM_STYLE_CLIP;
+		double dx = 0.0, dy = 0.0;
+		if (exclusive) {
+			// Bars keep growing from the edge they are attached to
+			wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
+				surface->animation.w.value, surface->animation.h.value, &box);
+		} else {
+			// Panels, popups and launchers (rofi draws its window centered inside
+			// a transparent output sized surface) animate around the center of
+			// their final box, not around the corner they are anchored to.
+			const double tw = surface->animation.w.target > 0.0 ?
+				surface->animation.w.target : surface->animation.w.value;
+			const double th = surface->animation.h.target > 0.0 ?
+				surface->animation.h.target : surface->animation.h.value;
+			struct wlr_box area = *usable_area;
+			wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, &area,
+				tw, th, &box);
+			dx = (tw - surface->animation.w.value) / 2;
+			dy = (th - surface->animation.h.value) / 2;
+			if (!clip) {
+				box.x += dx;
+				box.y += dy;
+			}
+		}
+		// With clip, the content keeps its size, and the surface is clipped
+		// to the animated size around the center of its final box
+		layer_surface_set_clip(surface, clip ? dx : -1.0, dy);
 		wlr_scene_node_set_position(&surface->scene->tree->node, box.x, box.y);
 
 		for (int i = 0; i < surface->layer_popups->length; ++i) {
