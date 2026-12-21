@@ -99,6 +99,9 @@ supported. *For all replies, any properties not listed are subject to removal.*
 |- 124
 :  LUA_EVAL
 :  Evaluate a buffer containing LUA code
+|- 125
+:  GET_LAYER_SURFACES
+:  Get the list of current layer surfaces
 
 ## 0. RUN_COMMAND
 
@@ -1960,6 +1963,99 @@ LUA code: print("Hello!")
 	"results": [],
 	"stdout": "Hello!"
 }
+```
+
+## 125. GET_LAYER_SURFACES
+
+*MESSAGE*++
+Retrieve the list of layer surfaces (panels, wallpapers, launchers,
+notifications...) created by clients using the wlr-layer-shell protocol
+
+*REPLY*++
+An array of objects corresponding to each layer surface, grouped by output and
+in the order they were created. Each object has the following properties:
+
+[- *PROPERTY*
+:- *DATA TYPE*
+:- *DESCRIPTION*
+|- id
+:  integer
+:  The internal unique ID for this layer surface
+|- namespace
+:  string
+:  The namespace the client gave to the layer surface
+|- pid
+:  integer
+:  The PID of the client that owns the layer surface
+|- output
+:  string
+:  The name of the output the layer surface is on
+|- layer
+:  string
+:  The layer the layer surface is on: _background_, _bottom_, _top_ or
+   _overlay_
+|- mapped
+:  boolean
+:  Whether the layer surface is mapped (has content to show)
+|- focused
+:  boolean
+:  Whether the layer surface has the keyboard focus
+|- keyboard_interactivity
+:  string
+:  The keyboard interactivity the client requested: _none_, _exclusive_ or
+   _on\_demand_
+|- anchor
+:  array
+:  The output edges the layer surface is anchored to: any of _top_, _bottom_,
+   _left_ and _right_
+|- exclusive_zone
+:  integer
+:  The exclusive zone the client requested. A positive value is the space
+   reserved at the anchored edge, _0_ means the layer surface moves to avoid
+   the exclusive zones of others, and _-1_ means it extends under them
+|- margin
+:  object
+:  The margins the client requested, with the properties _top_, _right_,
+   _bottom_ and _left_
+|- rect
+:  object
+:  The absolute geometry of the layer surface. The size is the one last
+   acknowledged by the client, so it is _0_ until the layer surface is
+   configured
+
+
+*Example Reply:*
+```
+[
+	{
+		"id": 6,
+		"namespace": "waybar",
+		"pid": 1520,
+		"output": "DP-1",
+		"layer": "top",
+		"mapped": true,
+		"focused": false,
+		"keyboard_interactivity": "none",
+		"anchor": [
+			"top",
+			"left",
+			"right"
+		],
+		"exclusive_zone": 30,
+		"margin": {
+			"top": 0,
+			"right": 0,
+			"bottom": 0,
+			"left": 0
+		},
+		"rect": {
+			"x": 0,
+			"y": 0,
+			"width": 1920,
+			"height": 30
+		}
+	}
+]
 ```
 
 # EVENTS

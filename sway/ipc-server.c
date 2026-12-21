@@ -20,6 +20,7 @@
 #include "sway/desktop/transaction.h"
 #include "sway/ipc-json.h"
 #include "sway/ipc-server.h"
+#include "sway/layers.h"
 #include "sway/output.h"
 #include "sway/server.h"
 #include "sway/input/input-manager.h"
@@ -1000,6 +1001,25 @@ void ipc_client_handle_command(struct ipc_client *client, uint32_t payload_lengt
 		ipc_send_reply(client, payload_type, json_string,
 			(uint32_t)strlen(json_string));
 		json_object_put(spaces);
+		goto exit_cleanup;
+	}
+
+	case IPC_GET_LAYER_SURFACES:
+	{
+		json_object *surfaces = json_object_new_array();
+		for (int i = 0; i < root->outputs->length; ++i) {
+			struct sway_output *output = root->outputs->items[i];
+			// The list has the newest first, describe them in creation order
+			struct sway_layer_surface *surface;
+			wl_list_for_each_reverse(surface, &output->layer_surfaces, link) {
+				json_object_array_add(surfaces,
+					ipc_json_describe_layer_surface(surface));
+			}
+		}
+		const char *json_string = json_object_to_json_string(surfaces);
+		ipc_send_reply(client, payload_type, json_string,
+			(uint32_t)strlen(json_string));
+		json_object_put(surfaces);
 		goto exit_cleanup;
 	}
 

@@ -608,6 +608,59 @@ static void pretty_print_bindings(json_object *i) {
 	printf("\n");
 }
 
+static void pretty_print_layer_surface(json_object *l) {
+	json_object *namespace, *pid, *output, *layer, *rect, *anchor,
+		*exclusive_zone, *margin, *keyboard_interactivity, *mapped, *focused;
+	json_object_object_get_ex(l, "namespace", &namespace);
+	json_object_object_get_ex(l, "pid", &pid);
+	json_object_object_get_ex(l, "output", &output);
+	json_object_object_get_ex(l, "layer", &layer);
+	json_object_object_get_ex(l, "rect", &rect);
+	json_object_object_get_ex(l, "anchor", &anchor);
+	json_object_object_get_ex(l, "exclusive_zone", &exclusive_zone);
+	json_object_object_get_ex(l, "margin", &margin);
+	json_object_object_get_ex(l, "keyboard_interactivity", &keyboard_interactivity);
+	json_object_object_get_ex(l, "mapped", &mapped);
+	json_object_object_get_ex(l, "focused", &focused);
+
+	printf(
+		"Layer surface '%s'%s%s\n"
+		"  PID: %d\n"
+		"  Output: %s\n"
+		"  Layer: %s\n"
+		"  Geometry: %dx%d at %d,%d\n",
+		json_object_get_string(namespace),
+		json_object_get_boolean(focused) ? " (focused)" : "",
+		json_object_get_boolean(mapped) ? "" : " (unmapped)",
+		json_object_get_int(pid),
+		json_object_get_string(output),
+		json_object_get_string(layer),
+		json_object_get_int(json_object_object_get(rect, "width")),
+		json_object_get_int(json_object_object_get(rect, "height")),
+		json_object_get_int(json_object_object_get(rect, "x")),
+		json_object_get_int(json_object_object_get(rect, "y")));
+
+	printf("  Anchor:");
+	size_t anchor_len = json_object_array_length(anchor);
+	for (size_t i = 0; i < anchor_len; ++i) {
+		printf(" %s", json_object_get_string(json_object_array_get_idx(anchor, i)));
+	}
+	printf("%s\n", anchor_len == 0 ? " none" : "");
+
+	printf(
+		"  Exclusive zone: %d\n"
+		"  Margin: top %d, right %d, bottom %d, left %d\n"
+		"  Keyboard interactivity: %s\n",
+		json_object_get_int(exclusive_zone),
+		json_object_get_int(json_object_object_get(margin, "top")),
+		json_object_get_int(json_object_object_get(margin, "right")),
+		json_object_get_int(json_object_object_get(margin, "bottom")),
+		json_object_get_int(json_object_object_get(margin, "left")),
+		json_object_get_string(keyboard_interactivity));
+
+	printf("\n");
+}
+
 static void pretty_print(int type, json_object *resp) {
 	switch (type) {
 	case IPC_SEND_TICK:
@@ -635,6 +688,7 @@ static void pretty_print(int type, json_object *resp) {
 	case IPC_GET_INPUTS:
 	case IPC_GET_OUTPUTS:
 	case IPC_GET_SEATS:
+	case IPC_GET_LAYER_SURFACES:
 		break;
 	default:
 		printf("%s\n", json_object_to_json_string_ext(resp,
@@ -661,6 +715,9 @@ static void pretty_print(int type, json_object *resp) {
 			break;
 		case IPC_GET_SEATS:
 			pretty_print_seat(obj);
+			break;
+		case IPC_GET_LAYER_SURFACES:
+			pretty_print_layer_surface(obj);
 			break;
 		}
 	}
@@ -1054,6 +1111,8 @@ int main(int argc, char **argv) {
 		type = IPC_GET_SPACES;
 	} else if (strcasecmp(cmdtype, "get_bindings") == 0) {
 		type = IPC_GET_BINDINGS;
+	} else if (strcasecmp(cmdtype, "get_layer_surfaces") == 0) {
+		type = IPC_GET_LAYER_SURFACES;
 	} else if (strcasecmp(cmdtype, "lua_eval") == 0) {
 		type = IPC_LUA_EVAL;
 	} else {

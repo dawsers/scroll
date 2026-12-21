@@ -22,5 +22,7 @@ struct sway_space;
 json_object *ipc_json_describe_space(struct sway_space *space);
 json_object *ipc_json_describe_binding(struct sway_binding *binding);
 json_object *ipc_json_describe_binding_mode(struct sway_mode *mode);
+struct sway_layer_surface;
+json_object *ipc_json_describe_layer_surface(struct sway_layer_surface *surface);
 
 #endif

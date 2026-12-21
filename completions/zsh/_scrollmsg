@@ -28,6 +28,7 @@ types=(
 'get_trails'
 'get_spaces'
 'get_bindings'
+'get_layer_surfaces'
 'lua_eval'
 'get_config'
 'send_tick'

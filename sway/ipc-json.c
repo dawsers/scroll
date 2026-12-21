@@ -19,6 +19,7 @@
 #include "sway/tree/virtual_output.h"
 #include "sway/tree/space.h"
 #include "sway/output.h"
+#include "sway/layers.h"
 #include "sway/input/input-manager.h"
 #include "sway/input/cursor.h"
 #include "sway/input/keyboard.h"
@@ -1988,4 +1989,97 @@ json_object *ipc_json_describe_binding_mode(struct sway_mode *mode) {
 	json_object_object_add(json_mode, "bindings", bindings);
 
 	return json_mode;
+}
+
+static const char *ipc_json_layer_description(enum zwlr_layer_shell_v1_layer layer) {
+	switch (layer) {
+	case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:
+		return "background";
+	case ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM:
+		return "bottom";
+	case ZWLR_LAYER_SHELL_V1_LAYER_TOP:
+		return "top";
+	case ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:
+		return "overlay";
+	}
+	return "unknown";
+}
+
+static const char *ipc_json_keyboard_interactivity_description(
+		enum zwlr_layer_surface_v1_keyboard_interactivity interactivity) {
+	switch (interactivity) {
+	case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE:
+		return "none";
+	case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE:
+		return "exclusive";
+	case ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND:
+		return "on_demand";
+	}
+	return "unknown";
+}
+
+json_object *ipc_json_describe_layer_surface(struct sway_layer_surface *surface) {
+	struct wlr_layer_surface_v1 *layer_surface = surface->layer_surface;
+	struct wlr_layer_surface_v1_state *state = &layer_surface->current;
+	json_object *object = json_object_new_object();
+
+	json_object_object_add(object, "id", json_object_new_int((int)surface->node.id));
+	json_object_object_add(object, "namespace",
+		json_object_new_string(layer_surface->namespace));
+
+	pid_t pid;
+	wl_client_get_credentials(wl_resource_get_client(layer_surface->resource),
+		&pid, NULL, NULL);
+	json_object_object_add(object, "pid", json_object_new_int(pid));
+
+	json_object_object_add(object, "output",
+		json_object_new_string(surface->output->wlr_output->name));
+	json_object_object_add(object, "layer",
+		json_object_new_string(ipc_json_layer_description(state->layer)));
+	json_object_object_add(object, "mapped",
+		json_object_new_boolean(layer_surface->surface->mapped));
+
+	struct sway_seat *seat = input_manager_get_default_seat();
+	json_object_object_add(object, "focused",
+		json_object_new_boolean(seat->focused_layer == layer_surface));
+	json_object_object_add(object, "keyboard_interactivity",
+		json_object_new_string(ipc_json_keyboard_interactivity_description(
+			state->keyboard_interactive)));
+
+	json_object *anchor = json_object_new_array();
+	if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) {
+		json_object_array_add(anchor, json_object_new_string("top"));
+	}
+	if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) {
+		json_object_array_add(anchor, json_object_new_string("bottom"));
+	}
+	if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT) {
+		json_object_array_add(anchor, json_object_new_string("left"));
+	}
+	if (state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT) {
+		json_object_array_add(anchor, json_object_new_string("right"));
+	}
+	json_object_object_add(object, "anchor", anchor);
+
+	json_object_object_add(object, "exclusive_zone",
+		json_object_new_int(state->exclusive_zone));
+
+	json_object *margin = json_object_new_object();
+	json_object_object_add(margin, "top", json_object_new_int(state->margin.top));
+	json_object_object_add(margin, "right", json_object_new_int(state->margin.right));
+	json_object_object_add(margin, "bottom", json_object_new_int(state->margin.bottom));
+	json_object_object_add(margin, "left", json_object_new_int(state->margin.left));
+	json_object_object_add(object, "margin", margin);
+
+	// The scene node is positioned relative to the output, with the size
+	// acknowledged by the client
+	struct wlr_box box = {
+		.x = surface->output->lx + round(surface->tree->node.x),
+		.y = surface->output->ly + round(surface->tree->node.y),
+		.width = state->actual_width,
+		.height = state->actual_height,
+	};
+	json_object_object_add(object, "rect", ipc_json_create_rect(&box));
+
+	return object;
 }

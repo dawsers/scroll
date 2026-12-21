@@ -22,6 +22,7 @@ _scrollmsg()
     'get_trails'
     'get_spaces'
     'get_bindings'
+    'get_layer_surfaces'
     'lua_eval'
     'send_tick'
     'subscribe'

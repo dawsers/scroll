@@ -117,6 +117,10 @@ _scrollmsg_ [options...] [message]
 *get\_bindings*
 	Returns the current set of key bindings.
 
+*get\_layer\_surfaces*
+	Gets a list of layer surfaces (panels, wallpapers, launchers...), with
+	their namespace, output, layer and geometry.
+
 *lua\_eval*
 	Execute the LUA expression.
 

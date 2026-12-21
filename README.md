@@ -2577,7 +2577,8 @@ Colors: `scroller`
 
 ### IPC Protocol
 
-commands: `GET_SCROLLER`, `GET_TRAILS`, `GET_SPACES`, `GET_BINDINGS`, `LUA_EVAL`
+commands: `GET_SCROLLER`, `GET_TRAILS`, `GET_SPACES`, `GET_BINDINGS`, `LUA_EVAL`,
+`GET_LAYER_SURFACES`
 
 events: `log`, `scroller`, `trails`, `lua`
 
@@ -2595,7 +2596,7 @@ events: `log`, `scroller`, `trails`, `lua`
 ### scrollmsg
 
 `--lua_repl`, `get_scroller`, `get_trails`, `get_spaces`, `get_bindings`,
-`lua_eval`
+`lua_eval`, `get_layer_surfaces`
 
 ## Testing
 
