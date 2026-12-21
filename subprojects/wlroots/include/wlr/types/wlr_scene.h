@@ -65,6 +65,7 @@ struct wlr_scene_workspace_data {
 	double width, height;
 	double scale;
 	double wx, wy; // workspace origin wrt physical output (for virtual outputs)
+	double ox, oy; // position of its output in the layout
 };
 
 struct wlr_scene_view_data {
@@ -81,12 +82,11 @@ struct wlr_scene_layer_surface_data {
 /* Implemented by the compositor */
 struct wlr_scene_callbacks {
 	bool (*fullscreen_global_enabled)(void);
-	bool (*overview_workspaces_enabled)(void);
 	bool (*node_at_tree)(struct wlr_scene_tree *tree, double lx, double ly,
 			struct wlr_scene_node_at_data *data);
 	bool (*node_at)(struct wlr_scene_node *node, double lx, double ly,
 			struct wlr_scene_node_at_data *data);
-	bool (*workspace_data)(struct wlr_scene_node *node, struct wlr_scene_workspace_data *data);
+	bool (*workspace_data)(void *workspace, struct wlr_scene_workspace_data *data);
 	bool (*view_data)(struct wlr_surface *surface, struct wlr_scene_view_data *data);
 	bool (*node_get_parent_total_scale)(struct wlr_scene_node *node, double *scale);
 	double (*view_content_scale)(struct wlr_surface *surface);
@@ -107,7 +107,6 @@ struct wlr_scene_node_info {
 	struct wlr_output *wlr_output;	// wlr_output the node belongs to (if tiled, otherwise NULL)
 	void *workspace;
 	struct wlr_box output_box;  // if not empty, clips the node and its descendants
-	bool background;	// bakground layer shell, usually the wallpaper
 };
 
 /** A node is an object in the scene. */
@@ -151,6 +150,7 @@ struct wlr_scene_tree {
 	struct {
 		struct wlr_fbox bounding_box;
 		bool bounding_box_valid;
+		bool workspace_inside;
 	} WLR_PRIVATE;
 };
 
@@ -492,6 +492,11 @@ void wlr_scene_node_info_set_workspace(struct wlr_scene_node *node,
  */
 void wlr_scene_node_info_reset_workspace(struct wlr_scene_node *node,
 	void *workspace);
+
+/**
+ * Workspaces overview requires a visibility recompute and damaging outputs.
+ */
+void wlr_scene_update_workspaces(struct wlr_scene *scene);
 
 /**
  * Create a new scene-graph.

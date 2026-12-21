@@ -592,7 +592,6 @@ static void overview_workspaces_recompute_scale(struct sway_output *output) {
 			}
 		}
 	}
-	output_damage_whole(output);
 }
 
 void layout_overview_workspaces_recompute_scale() {
@@ -603,6 +602,7 @@ void layout_overview_workspaces_recompute_scale() {
 		struct sway_output *output = root->outputs->items[i];
 		overview_workspaces_recompute_scale(output);
 	}
+	wlr_scene_update_workspaces(root->root_scene);
 }
 
 // Make a copy of the output's workspaces for loops that may destroy some of them
@@ -645,9 +645,9 @@ void layout_overview_workspaces(bool on) {
 				workspace_consider_destroy(child);
 			}
 			list_free(workspaces);
-			output_damage_whole(output);
 		}
 	}
+	wlr_scene_update_workspaces(root->root_scene);
 	ipc_event_workspace(NULL, NULL, "reload");
 }
 

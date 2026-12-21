@@ -306,6 +306,7 @@ void wlr_scene_surface_resize(struct wlr_scene_surface *scene_surface,
 	// Compute a dst that can perfectly fit an aligned buffer in logical space
 	double dst_width = width * view_data.total_scale * view_data.wscale;
 	double dst_height = height * view_data.total_scale * view_data.hscale;
+	scene_region_scale_inner(&opaque, dst_width / width, dst_height / height);
 	wlr_scene_buffer_set_opaque_region(scene_buffer, &opaque);
 	wlr_scene_buffer_set_source_box(scene_buffer, &src_box);
 	wlr_scene_buffer_set_dest_size(scene_buffer, fmax(1.0, dst_width),
@@ -366,6 +367,7 @@ static void surface_reconfigure(struct wlr_scene_surface *scene_surface) {
 	// Compute a dst that can perfectly fit an aligned buffer in logical space
 	double dst_width = width * view_data.total_scale * view_data.wscale;
 	double dst_height = height * view_data.total_scale * view_data.hscale;
+	scene_region_scale_inner(&opaque, dst_width / width, dst_height / height);
 	wlr_scene_buffer_set_opaque_region(scene_buffer, &opaque);
 	wlr_scene_buffer_set_source_box(scene_buffer, &src_box);
 	wlr_scene_buffer_set_dest_size(scene_buffer, fmax(1.0, dst_width),
