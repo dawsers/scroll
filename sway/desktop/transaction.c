@@ -1173,27 +1173,33 @@ static void animate_layer(struct wlr_scene_tree *tree,
 			surface->animation.h.value = surface->layer_surface->current.desired_height;
 		}
 		struct wlr_box box = {0};
-		wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
-			surface->animation.w.value, surface->animation.h.value, &box);
-		// A surface covering the whole usable area (rofi, overlays) draws its
-		// content centered inside a transparent buffer. Scale it around the
-		// center instead of the top left corner, or the content flies in.
-		const bool fullscreen = surface->animation.w.target >= usable_area->width &&
-			surface->animation.h.target >= usable_area->height;
-		const double dx = (surface->animation.w.target - surface->animation.w.value) / 2;
-		const double dy = (surface->animation.h.target - surface->animation.h.value) / 2;
-		if (animation_get_config()->style == ANIM_STYLE_CLIP) {
-			// The content keeps its size, the surface is clipped to the
-			// animated size. A full output surface is clipped around its center.
-			layer_surface_set_clip(surface, fullscreen ? dx : 0.0,
-				fullscreen ? dy : 0.0);
+		const bool clip = animation_get_config()->style == ANIM_STYLE_CLIP;
+		double dx = 0.0, dy = 0.0;
+		if (exclusive) {
+			// Bars keep growing from the edge they are attached to
+			wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, usable_area,
+				surface->animation.w.value, surface->animation.h.value, &box);
 		} else {
-			layer_surface_set_clip(surface, -1.0, -1.0);
-			if (fullscreen) {
+			// Panels, popups and launchers (rofi draws its window centered inside
+			// a transparent output sized surface) animate around the center of
+			// their final box, not around the corner they are anchored to.
+			const double tw = surface->animation.w.target > 0.0 ?
+				surface->animation.w.target : surface->animation.w.value;
+			const double th = surface->animation.h.target > 0.0 ?
+				surface->animation.h.target : surface->animation.h.value;
+			struct wlr_box area = *usable_area;
+			wlr_scene_layer_surface_v1_get_box(surface->scene, full_area, &area,
+				tw, th, &box);
+			dx = (tw - surface->animation.w.value) / 2;
+			dy = (th - surface->animation.h.value) / 2;
+			if (!clip) {
 				box.x += dx;
 				box.y += dy;
 			}
 		}
+		// With clip, the content keeps its size, and the surface is clipped
+		// to the animated size around the center of its final box
+		layer_surface_set_clip(surface, clip ? dx : -1.0, dy);
 		wlr_scene_node_set_position(&surface->scene->tree->node, box.x, box.y);
 
 		for (int i = 0; i < surface->layer_popups->length; ++i) {

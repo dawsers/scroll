@@ -88,8 +88,10 @@ The following commands may only be used in the configuration file.
 	This makes the transitions smoother, but the content may be deformed
 	while animating.
 	The style also applies to layer shell surfaces: with _clip_, they are
-	clipped to their animated size instead of scaled, and a surface covering the
-	whole output is clipped around its center. Popups of layer shell surfaces
+	clipped to their animated size instead of scaled. Layer surfaces that do not
+	reserve space (panels, launchers, overlays) are animated around the center of
+	their final box, while the ones with an exclusive zone (bars) keep growing
+	from their anchored edge. Popups of layer shell surfaces
 	are not animated with _clip_.
 
 	*default* enabled [duration] [var animation curve] [off animation curve]
