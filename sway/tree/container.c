@@ -112,7 +112,7 @@ struct sway_container *container_create(struct sway_view *view) {
 		wlr_scene_node_lower_to_bottom(&c->shadow->node);
 		wlr_scene_node_raise_to_top(&c->title_bar.tree->node);
 		if (!failed) {
-			c->blur = wlr_scene_blur_create(c->decoration.tree, 0, 0);
+			c->blur = wlr_scene_blur_create(c->decoration.tree, c->decoration.full, 0, 0);
 			if (c->blur) {
 				wlr_scene_node_set_enabled(&c->blur->node, false);
 				// The blur is right above the shadow so it can blur it too

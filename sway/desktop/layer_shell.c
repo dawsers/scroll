@@ -605,7 +605,7 @@ void handle_layer_shell_surface(struct wl_listener *listener, void *data) {
 	surface->output = output;
 	wl_list_insert(&output->layer_surfaces, &surface->link);
 
-	surface->blur = wlr_scene_blur_create(scene_surface->tree, 0, 0);
+	surface->blur = wlr_scene_blur_create(scene_surface->tree, NULL, 0, 0);
 	if (surface->blur) {
 		wlr_scene_node_set_enabled(&surface->blur->node, false);
 		// Below everything else

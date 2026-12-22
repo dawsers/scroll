@@ -1776,7 +1776,7 @@ void wlr_scene_shadow_set_properties(struct wlr_scene_shadow *shadow,
 }
 
 struct wlr_scene_blur *wlr_scene_blur_create(struct wlr_scene_tree *parent,
-		double width, double height) {
+		struct wlr_scene_decoration *decoration, double width, double height) {
 	assert(parent);
 	assert(width >= 0 && height >= 0);
 
@@ -1786,6 +1786,7 @@ struct wlr_scene_blur *wlr_scene_blur_create(struct wlr_scene_tree *parent,
 	}
 	scene_node_init(&blur->node, WLR_SCENE_NODE_BLUR, parent);
 
+	blur->decoration = decoration;
 	blur->width = width;
 	blur->height = height;
 	blur->alpha = 1.0f;
@@ -1809,18 +1810,6 @@ void wlr_scene_blur_set_size(struct wlr_scene_blur *blur, double width, double h
 	blur->height = height;
 
 	scene_node_invalidate_bounding_box(&blur->node);
-	scene_node_update(&blur->node, NULL);
-}
-
-void wlr_scene_blur_set_radius(struct wlr_scene_blur *blur,
-		float radius_top, float radius_bottom) {
-	if (blur->radius_top == radius_top && blur->radius_bottom == radius_bottom) {
-		return;
-	}
-
-	assert(radius_top >= 0 && radius_bottom >= 0);
-	blur->radius_top = radius_top;
-	blur->radius_bottom = radius_bottom;
 	scene_node_update(&blur->node, NULL);
 }
 
@@ -2713,6 +2702,17 @@ static int scene_blur_distance(const struct render_list_entry *entry,
 	return wlr_render_blur_get_distance(blur->passes, blur->size * data->scale * scale);
 }
 
+static void scene_decoration_get_outer_radii(const struct wlr_scene_decoration *decoration,
+		double scale, float *top, float *bottom) {
+	double radius = round(decoration->border_radius * scale);
+	if (radius > 0.0 && decoration->border) {
+		radius += fmax(1.0, round(decoration->border_width * scale));
+	}
+	*top = decoration->title_bar ?
+		round(decoration->title_bar_border_radius * scale) : radius;
+	*bottom = radius;
+}
+
 static void scene_entry_render(struct render_list_entry *entry, const struct render_data *data) {
 	struct wlr_scene_node *node = entry->node;
 
@@ -2932,11 +2932,9 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		struct wlr_scene_shadow *scene_shadow = scene_shadow_from_node(node);
 		struct wlr_object *object = scene_shadow_get_object(scene_shadow,
 			data->output->output->renderer);
-		const struct wlr_scene_decoration *decoration = scene_shadow->decoration;
-		double radius = round(decoration->border_radius * data->scale * scale);
-		if (radius > 0.0 && decoration->border) {
-			radius += fmax(1.0, round(decoration->border_width * data->scale * scale));
-		}
+		float radius_top, radius_bottom;
+		scene_decoration_get_outer_radii(scene_shadow->decoration,
+			data->scale * scale, &radius_top, &radius_bottom);
 		bool swap_xy, flip_x, flip_y;
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_shadow(data->render_pass, &(struct wlr_render_shadow_options){
@@ -2946,9 +2944,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
 			.flip_y = flip_y,
-			.radius_top = decoration->title_bar ?
-				round(decoration->title_bar_border_radius * data->scale * scale) : radius,
-			.radius_bottom = radius,
+			.radius_top = radius_top,
+			.radius_bottom = radius_bottom,
 			.enabled = scene_shadow->enabled,
 			.blur = scene_shadow->blur,
 			.color = {
@@ -2962,6 +2959,11 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	}
 	case WLR_SCENE_NODE_BLUR: {
 		struct wlr_scene_blur *scene_blur = scene_blur_from_node(node);
+		float radius_top = 0.0f, radius_bottom = 0.0f;
+		if (scene_blur->decoration != NULL) {
+			scene_decoration_get_outer_radii(scene_blur->decoration,
+				data->scale * scale, &radius_top, &radius_bottom);
+		}
 		bool swap_xy, flip_x, flip_y;
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_blur(data->render_pass, &(struct wlr_render_blur_options){
@@ -2970,8 +2972,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
 			.flip_y = flip_y,
-			.radius_top = round(scene_blur->radius_top * data->scale * scale),
-			.radius_bottom = round(scene_blur->radius_bottom * data->scale * scale),
+			.radius_top = radius_top,
+			.radius_bottom = radius_bottom,
 			.alpha = scene_blur->alpha,
 			.passes = scene_blur->passes,
 			// The same as in scene_blur_distance()

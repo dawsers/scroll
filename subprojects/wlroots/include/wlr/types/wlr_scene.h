@@ -243,7 +243,7 @@ struct wlr_scene_shadow {
 struct wlr_scene_blur {
 	struct wlr_scene_node node;
 	double width, height;
-	float radius_top, radius_bottom;
+	struct wlr_scene_decoration *decoration; // may be NULL
 	float alpha;
 	int passes; // each pass doubles the radius
 	float size; // distance between samples in layout pixels
@@ -716,21 +716,16 @@ void wlr_scene_shadow_set_properties(struct wlr_scene_shadow *shadow,
 /**
  * Add a node that blurs what is below it to the scene-graph.
  *
- * It is created with one pass, a size of 1 and full alpha.
+ * It is created with one pass, a size of 1 and full alpha. If there is a
+ * decoration, its corners are the ones of the outer edge of the decoration
  */
 struct wlr_scene_blur *wlr_scene_blur_create(struct wlr_scene_tree *parent,
-	double width, double height);
+	struct wlr_scene_decoration *decoration, double width, double height);
 
 /**
  * Set the width and height of an existing blur node.
  */
 void wlr_scene_blur_set_size(struct wlr_scene_blur *blur, double width, double height);
-
-/**
- * Set the radii of the corners of an existing blur node.
- */
-void wlr_scene_blur_set_radius(struct wlr_scene_blur *blur,
-	float radius_top, float radius_bottom);
 
 /**
  * Set the alpha of an existing blur node, between 0 and 1.
