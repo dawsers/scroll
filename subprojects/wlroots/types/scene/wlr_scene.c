@@ -641,6 +641,67 @@ void scene_region_scale_inner(pixman_region32_t *region, double scale_x, double 
 	pixman_region32_fini(&scaled);
 }
 
+// Subtracts the squares that contain the rounded corners of a box, with a safety
+// margin to account for transform roundings
+static void region_subtract_corners(pixman_region32_t *region, double x, double y,
+		double width, double height, double radius_top, double radius_bottom, float scale) {
+	const int margin = 2 + ceil(3.0f / fminf(scale, 1.0f));
+	const int top = radius_top > 0.0 ? ceil(radius_top) + margin : 0;
+	const int bottom = radius_bottom > 0.0 ? ceil(radius_bottom) + margin : 0;
+	const int x1 = floor(x), y1 = floor(y);
+	const int x2 = ceil(x + width), y2 = ceil(y + height);
+	pixman_region32_t corners;
+	pixman_region32_init_rects(&corners, (pixman_box32_t[]){
+		{ x1, y1, x1 + top, y1 + top },
+		{ x2 - top, y1, x2, y1 + top },
+		{ x1, y2 - bottom, x1 + bottom, y2 },
+		{ x2 - bottom, y2 - bottom, x2, y2 },
+	}, 4);
+	pixman_region32_subtract(region, region, &corners);
+	pixman_region32_fini(&corners);
+}
+
+// Adds the pixels completely inside a box to a region
+static void region_union_inner(pixman_region32_t *region, double x1, double y1,
+		double x2, double y2) {
+	const int ix1 = ceil(x1), iy1 = ceil(y1);
+	const int ix2 = floor(x2), iy2 = floor(y2);
+	if (ix2 > ix1 && iy2 > iy1) {
+		pixman_region32_union_rect(region, region, ix1, iy1, ix2 - ix1, iy2 - iy1);
+	}
+}
+
+static void scene_decoration_opaque_region(const struct wlr_scene_decoration *decoration,
+		double x, double y, float scale, pixman_region32_t *opaque) {
+	const double x2 = x + decoration->width, y2 = y + decoration->height;
+	double top = y;
+	if (decoration->title_bar) {
+		top = fmin(y + decoration->title_bar_height, y2);
+		if (decoration->title_bar_color[3] == 1.0f) {
+			region_union_inner(opaque, x, y, x2, top);
+		}
+	}
+	const double bw = decoration->border ? decoration->border_width : 0.0;
+	if (bw > 0.0) {
+		if (decoration->border_left_color[3] == 1.0f) {
+			region_union_inner(opaque, x, top, x + bw, y2);
+		}
+		if (decoration->border_right_color[3] == 1.0f) {
+			region_union_inner(opaque, x2 - bw, top, x2, y2);
+		}
+		// The left and right borders own the corners
+		if (decoration->border_top_color[3] == 1.0f) {
+			region_union_inner(opaque, x + bw, top, x2 - bw, top + bw);
+		}
+		if (decoration->border_bottom_color[3] == 1.0f) {
+			region_union_inner(opaque, x + bw, y2 - bw, x2 - bw, y2);
+		}
+	}
+	const double radius = decoration->border_radius > 0.0 ? decoration->border_radius + bw : 0.0;
+	region_subtract_corners(opaque, x, y, decoration->width, decoration->height,
+		decoration->title_bar ? decoration->title_bar_border_radius : radius, radius, scale);
+}
+
 static void scene_node_opaque_region(struct wlr_scene_node *node, double x, double y,
 		const struct wlr_scene_workspace_data *workspace, float scale, pixman_region32_t *opaque) {
 	double width, height;
@@ -701,32 +762,21 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		}
 
 		if (rounded) {
-			// Rounded corners need special treatment, because a corner is
-			// part opaque and part transparent. But the rest of the node
-			// can be considered opaque when the opacity is 1.
-			// We take the opaque region for the full node and substract the
-			// corner area with a safety margin to account for transform
-			// roundings
-			int margin = 2 + ceil(3.0f / fminf(scale, 1.0f));
-			int top = scene_buffer->radius_top > 0.0f ?
-				ceil(scene_buffer->radius_top) + margin : 0;
-			int bottom = scene_buffer->radius_bottom > 0.0f ?
-				ceil(scene_buffer->radius_bottom) + margin : 0;
-			int x1 = floor(x), y1 = floor(y);
-			int x2 = ceil(x + width), y2 = ceil(y + height);
-			pixman_region32_t corners;
-			pixman_region32_init_rects(&corners, (pixman_box32_t[]){
-				{ x1, y1, x1 + top, y1 + top },
-				{ x2 - top, y1, x2, y1 + top },
-				{ x1, y2 - bottom, x1 + bottom, y2 },
-				{ x2 - bottom, y2 - bottom, x2, y2 },
-			}, 4);
-			pixman_region32_subtract(opaque, opaque, &corners);
-			pixman_region32_fini(&corners);
+			// The corners are part opaque and part transparent, but the rest of
+			// the node can be considered opaque when the opacity is 1
+			region_subtract_corners(opaque, x, y, width, height,
+				scene_buffer->radius_top, scene_buffer->radius_bottom, scale);
 		}
 		return;
-	} else if (node->type == WLR_SCENE_NODE_DECORATION ||node->type == WLR_SCENE_NODE_SHADOW ||
-			node->type == WLR_SCENE_NODE_BLUR) {
+	} else if (node->type == WLR_SCENE_NODE_DECORATION) {
+		// With a fractional scale there can be a one pixel gap between the
+		// content of a view and its borders
+		if (!workspace && scale >= 1.0f && floorf(scale) == scale) {
+			scene_decoration_opaque_region(wlr_scene_decoration_from_node(node),
+				x, y, scale, opaque);
+		}
+		return;
+	} else if (node->type == WLR_SCENE_NODE_SHADOW || node->type == WLR_SCENE_NODE_BLUR) {
 		return;
 	}
 
@@ -1326,7 +1376,11 @@ static void scene_update_region(struct wlr_scene *scene,
 	};
 	struct wlr_scene_output *scene_output;
 	wl_list_for_each(scene_output, &scene->outputs, link) {
-		data.scale = fminf(data.scale, scene_output->output->scale);
+		const float scale = scene_output->output->scale;
+		const bool fractional = floorf(scale) != scale;
+		if (scale < 1.0f ? scale < data.scale : (fractional && data.scale == 1.0f)) {
+			data.scale = scale;
+		}
 	}
 
 	// update node visibility and output enter/leave events
