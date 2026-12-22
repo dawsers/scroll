@@ -12,7 +12,7 @@
 
 #define BLUR_SIZE_MAX 100
 
-int parse_blur_passes(const char *arg) {
+static int parse_blur_passes(const char *arg) {
 	int passes = atoi(arg);
 	if (passes < 0) {
 		return 0;
@@ -20,13 +20,13 @@ int parse_blur_passes(const char *arg) {
 	return passes > WLR_RENDER_BLUR_MAX_PASSES ? WLR_RENDER_BLUR_MAX_PASSES : passes;
 }
 
-double parse_blur_size(const char *arg) {
+static double parse_blur_size(const char *arg) {
 	double size = strtod(arg, NULL);
 	// Not a number is 0 too
 	return size > 0.0 ? fmin(size, BLUR_SIZE_MAX) : 0.0;
 }
 
-void blur_check_renderer(void) {
+static void blur_check_renderer(void) {
 	static bool warned = false;
 	if (!warned && server.renderer != NULL && !server.renderer->features.blur) {
 		sway_log(SWAY_INFO, "Blur is enabled, but this renderer doesn't support blur. "
@@ -47,7 +47,7 @@ struct cmd_results *cmd_decoration(int argc, char **argv) {
 	int i = 0;
 	while (i < argc) {
 		if (strcmp(argv[i], "border_radius") == 0) {
-			container->pending.decoration.border_radius = atoi(argv[++i]); ++i;
+			container->pending.decoration.border_radius = fmax(atoi(argv[++i]), 0); ++i;
 		} else if (strcmp(argv[i], "shadow") == 0) {
 			container->pending.decoration.shadow = parse_boolean(argv[++i], true); ++i;
 		} else if (strcmp(argv[i], "shadow_dynamic") == 0) {
@@ -113,7 +113,7 @@ struct cmd_results *cmd_default_decoration(int argc, char **argv) {
 	int i = 0;
 	while (i < argc) {
 		if (strcmp(argv[i], "border_radius") == 0) {
-			config->decoration.border_radius = atoi(argv[++i]); ++i;
+			config->decoration.border_radius = fmax(atoi(argv[++i]), 0); ++i;
 		} else if (strcmp(argv[i], "shadow") == 0) {
 			config->decoration.shadow = parse_boolean(argv[++i], true); ++i;
 		} else if (strcmp(argv[i], "shadow_dynamic") == 0) {
@@ -154,6 +154,10 @@ struct cmd_results *cmd_default_decoration(int argc, char **argv) {
 				"[blur true|false] [blur_passes <n>] [blur_size <n>]'");
 		}
 	}
+	if (!config->reading) {
+		// Layer surfaces may be using the default blur passes and size
+		layer_surfaces_update_blur();
+	}
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
@@ -172,8 +176,8 @@ struct cmd_results *cmd_layer_blur(int argc, char **argv) {
 			free(layer_blur);
 			return cmd_results_new(CMD_FAILURE, "Unable to allocate layer blur config");
 		}
-		layer_blur->passes = config->decoration.blur_passes;
-		layer_blur->size = config->decoration.blur_size;
+		layer_blur->passes = -1;
+		layer_blur->size = -1.0;
 		list_add(config->layer_blurs, layer_blur);
 	}
 

@@ -676,7 +676,9 @@ void layer_surface_update_blur(struct sway_layer_surface *surface) {
 	}
 
 	wlr_scene_blur_set_size(surface->blur, width, height);
-	wlr_scene_blur_set_params(surface->blur, layer_blur->passes, layer_blur->size);
+	wlr_scene_blur_set_params(surface->blur,
+		layer_blur->passes >= 0 ? layer_blur->passes : config->decoration.blur_passes,
+		layer_blur->size >= 0.0 ? layer_blur->size : config->decoration.blur_size);
 	wlr_scene_node_set_enabled(&surface->blur->node, true);
 }
 
