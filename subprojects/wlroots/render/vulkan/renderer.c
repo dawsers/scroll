@@ -2822,7 +2822,8 @@ static struct wlr_vk_render_format_setup *find_or_create_render_setup(
 				.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
 					// for the blur pass
 					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-				.dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
+				.dstAccessMask = VK_ACCESS_INPUT_ATTACHMENT_READ_BIT |
+					VK_ACCESS_SHADER_READ_BIT |
 					// for the blur pass
 					VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 				.dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT,

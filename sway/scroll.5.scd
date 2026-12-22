@@ -535,7 +535,7 @@ They are expected to be used with *bindsym* or at runtime through *scrollmsg*(1)
 	_dim_: Turns on/off dimming of the content when the window is not in focus.
 	_dim_color_: Color used to dim the content when the window is not in focus.
 	_blur_: Turns on/off window blur (_true_, _false_ or _toggle_). It works
-		where the window is not opaque. See	*default_decoration* for details.
+		where the window is not opaque. See *default_decoration* for details.
 	_blur_passes_: How strong the blur is. Each pass doubles its radius.
 	_blur_size_: Fine control of the radius of the blur.
 
@@ -1673,7 +1673,7 @@ The default colors are:
 		Default is off.
 	_dim_color_: Color used to dim the content when the window is not in focus.
 		Default is #00000040.
-	_blur_: Turns on/off window blu. Default is off. Everything behind the
+	_blur_: Turns on/off window blur. Default is off. Everything behind the
 		window is blurred, other windows and the window's own shadow included.
 		The window needs to have some transparency. See *opacity*.
 		Blur needs the Vulkan renderer (default).
@@ -1681,7 +1681,7 @@ The default colors are:
 		radius of the blur, and makes it a little more expensive. 0 turns
 		the blur off. Default is 2.
 	_blur_size_: Fine control of the radius of the blur. It is the distance
-		between	the samples, in pixels, from 0 to 100. Default is 5.
+		between the samples, in pixels, from 0 to 100. Default is 5.
 
 *default_floating_border* normal|none|pixel|csd [<n>]
 	Set default border style for new floating windows. This only applies to
@@ -2226,14 +2226,14 @@ lua $lua_scripts/workspace_exec.lua 1 exec kitty
 	window to _urgent_ or _focused_.
 
 *layer_blur* <namespace> true|false [passes <n>] [size <n>]
-	Turns on/off layer surface blur for surfaces a _namespace_,
-	for example _panel_ for scrollbar. *scrollmsg -t get_layer_surfaces*) shows
-	the	namespace of every layer surface. _passes_ and _size_ work like
+	Turns on/off layer surface blur for the surfaces of a _namespace_,
+	for example _panel_ for scrollbar. *scrollmsg -t get_layer_surfaces* shows
+	the namespace of every layer surface. _passes_ and _size_ work like
 	_blur_passes_ and _blur_size_ in *default_decoration*, and default to their
 	values there.
 
 	Blur covers the whole surface, so it works better on surfaces that are
-	translucent, not those with transparent gaps or	rounded shapes. Like blur
+	translucent, not those with transparent gaps or rounded shapes. Like blur
 	for windows, it needs the Vulkan renderer (default).
 
 *lua* <path> [<args...>]
