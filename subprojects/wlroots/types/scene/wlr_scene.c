@@ -2911,7 +2911,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			},
 			.title_bar = scene_decoration->title_bar,
 			.title_bar_height = scene_decoration->title_bar_height * data->scale * scale,
-			.title_bar_border_radius = scene_decoration->title_bar_border_radius * data->scale * scale,
+			.title_bar_border_radius = round(scene_decoration->title_bar_border_radius * data->scale * scale),
 			.title_bar_color = {
 				.r = scene_decoration->title_bar_color[0],
 				.g = scene_decoration->title_bar_color[1],
@@ -2932,6 +2932,11 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		struct wlr_scene_shadow *scene_shadow = scene_shadow_from_node(node);
 		struct wlr_object *object = scene_shadow_get_object(scene_shadow,
 			data->output->output->renderer);
+		const struct wlr_scene_decoration *decoration = scene_shadow->decoration;
+		double radius = round(decoration->border_radius * data->scale * scale);
+		if (radius > 0.0 && decoration->border) {
+			radius += fmax(1.0, round(decoration->border_width * data->scale * scale));
+		}
 		bool swap_xy, flip_x, flip_y;
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_shadow(data->render_pass, &(struct wlr_render_shadow_options){
@@ -2941,10 +2946,9 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
 			.flip_y = flip_y,
-			.radius_top = round((scene_shadow->decoration->title_bar ?
-				scene_shadow->decoration->title_bar_border_radius :
-				scene_shadow->decoration->border_radius) * data->scale * scale),
-			.radius_bottom = round(scene_shadow->decoration->border_radius * data->scale * scale),
+			.radius_top = decoration->title_bar ?
+				round(decoration->title_bar_border_radius * data->scale * scale) : radius,
+			.radius_bottom = radius,
 			.enabled = scene_shadow->enabled,
 			.blur = scene_shadow->blur,
 			.color = {
