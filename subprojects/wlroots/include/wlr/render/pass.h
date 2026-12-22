@@ -51,8 +51,11 @@ struct wlr_buffer_pass_options {
 	 * buffer will be written. Everything drawn outside is scratch.
 	 *
 	 * This is required for blur. It reads what has been drawn around the area
-	 * it blurs, but only the committed_region will be seen. */
+	 * it blurs, but only the commit_region will be seen. */
 	const pixman_region32_t *commit_region;
+
+	/* The render pass is going to use wlr_render_pass_add_blur(). */
+	bool blur;
 };
 
 /**
@@ -252,7 +255,7 @@ struct wlr_render_blur_options {
  * Blur what has been rendered so far, inside a rectangle.
  *
  * The render pass must have been started with a commit region where it stores
- * the image to blur. That is the unoccluded region, grown by wlr_render_blur_reach().
+ * the image to blur. That is the unoccluded region, grown by wlr_render_blur_get_distance().
  *
  * Support for this feature is advertised by features.blur in struct
  * wlr_renderer. Renderers without it ignore the call.

@@ -859,8 +859,10 @@ static void transform_output_box(struct wlr_fbox *box, const struct render_data 
 	wlr_fbox_transform(box, box, transform, data->trans_width, data->trans_height);
 }
 
-static void scene_output_damage(struct wlr_scene_output *scene_output,
-		const pixman_region32_t *damage) {
+// `blur_reads` is whether what changed may be below a blur node. If not, blur
+// doesn't change and the damage doesn't need to grow (rule 1 of blur)
+static void scene_output_damage_blur(struct wlr_scene_output *scene_output,
+		const pixman_region32_t *damage, bool blur_reads) {
 	struct wlr_output *output = scene_output->output;
 
 	pixman_region32_t clipped;
@@ -873,9 +875,17 @@ static void scene_output_damage(struct wlr_scene_output *scene_output,
 
 		pixman_region32_union(&scene_output->pending_commit_damage,
 			&scene_output->pending_commit_damage, &clipped);
+		if (blur_reads) {
+			pixman_region32_union(&scene_output->blur_damage, &scene_output->blur_damage, &clipped);
+		}
 	}
 
 	pixman_region32_fini(&clipped);
+}
+
+static void scene_output_damage(struct wlr_scene_output *scene_output,
+		const pixman_region32_t *damage) {
+	scene_output_damage_blur(scene_output, damage, true);
 }
 
 static void scene_output_damage_whole(struct wlr_scene_output *scene_output) {
@@ -1175,7 +1185,7 @@ static void scene_node_apply_tiling_visibility(struct wlr_scene_node *node,
  *
  * A blur node blurs what is below in the scene. To render one pixel, the
  * renderer reads the frame up to the blur's distance around that
- * pixel (wlr_render_blur_reach()). The frame already contains what is below
+ * pixel (wlr_render_blur_get_distance()). The frame already contains what is below
  * the blur node.
  * Damage tracking repaints only parts of the frame, and occlusion culling
  * discards occluded regions, so computing blur needs five rules:
@@ -2093,7 +2103,8 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 			round((lx - scene_output->x) * output_scale),
 			round((ly - scene_output->y) * output_scale));
 		output_to_buffer_coords(&output_damage, scene_output->output);
-		scene_output_damage(scene_output, &output_damage);
+		scene_output_damage_blur(scene_output, &output_damage,
+			scene_buffer->node.blur_outputs & (1ull << scene_output->index));
 		pixman_region32_fini(&output_damage);
 	}
 
@@ -2642,7 +2653,7 @@ static void scene_region_to_buffer(pixman_region32_t *region,
 
 /**
  * Compute the region to render by an entry of the render list, in buffer
- * coordinates. It consists on its visible part, and what the blur nodes above
+ * coordinates. It consists of its visible part, and what the blur nodes above
  * it need, visible or not.
  */
 static void scene_entry_render_region(struct render_list_entry *entry,
@@ -3137,7 +3148,7 @@ static void scene_output_handle_damage(struct wl_listener *listener, void *data)
 	pixman_region32_copy(&damage, event->damage);
 	wlr_region_transform(&damage, &damage,
 		wlr_output_transform_invert(output->transform), width, height);
-	scene_output_damage(scene_output, &damage);
+	scene_output_damage_blur(scene_output, &damage, false);
 	pixman_region32_fini(&damage);
 }
 
@@ -3161,6 +3172,7 @@ struct wlr_scene_output *wlr_scene_output_create(struct wlr_scene *scene,
 	wlr_damage_ring_init(&scene_output->damage_ring);
 	pixman_region32_init(&scene_output->pending_commit_damage);
 	pixman_region32_init(&scene_output->blur_halo);
+	pixman_region32_init(&scene_output->blur_damage);
 	wl_list_init(&scene_output->damage_highlight_regions);
 
 	int prev_output_index = -1;
@@ -3235,6 +3247,7 @@ void wlr_scene_output_destroy(struct wlr_scene_output *scene_output) {
 	wlr_damage_ring_finish(&scene_output->damage_ring);
 	pixman_region32_fini(&scene_output->pending_commit_damage);
 	pixman_region32_fini(&scene_output->blur_halo);
+	pixman_region32_fini(&scene_output->blur_damage);
 	wl_list_remove(&scene_output->link);
 	wl_list_remove(&scene_output->output_commit.link);
 	wl_list_remove(&scene_output->output_damage.link);
@@ -3395,6 +3408,12 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 			pixman_region32_not_empty(&node->unoccluded)) {
 		blur_reads = pixman_region32_contains_rectangle(data->blur_halo,
 			pixman_region32_extents(&node->unoccluded)) != PIXMAN_REGION_OUT;
+	}
+	const uint64_t output_mask = 1ull << data->scene_output->index;
+	if (blur_reads) {
+		node->blur_outputs |= output_mask;
+	} else {
+		node->blur_outputs &= ~output_mask;
 	}
 
 	// While rendering, the background should always be black. If we see a
@@ -3811,15 +3830,17 @@ cleanup_transforms:
  * added. The result goes into the damage ring like any other damage, because
  * every buffer of the swapchain has to repaint it.
  *
- * We don't know if what changed was below the blur node or above it, so the
- * damage needs to grow either way.
+ * A client that updates its buffer only gets here if a blur node read it in the
+ * last frame (wlr_scene_node.blur_outputs). For anything else we don't know if
+ * what changed was below the blur node or above it, so the damage needs to grow
+ * either way.
  */
 static void scene_output_grow_blur_damage(struct wlr_scene_output *scene_output,
 		struct render_list_entry *list, int list_len, const struct render_data *data,
 		int width, int height) {
 	pixman_region32_t damage;
 	pixman_region32_init(&damage);
-	pixman_region32_copy(&damage, &scene_output->damage_ring.current);
+	pixman_region32_copy(&damage, &scene_output->blur_damage);
 	if (pixman_region32_empty(&damage)) {
 		pixman_region32_fini(&damage);
 		return;
@@ -3865,7 +3886,7 @@ static void scene_output_grow_blur_damage(struct wlr_scene_output *scene_output,
  * Rules 2 and 3 of blur. A node renders what the blur nodes above it need,
  * occluded or not.
  *
- * A blur node, while rendering, needs to read a region gorwn by the blur
+ * A blur node, while rendering, needs to read a region grown by the blur
  * distance, and at the same time, what it renders depends on the needs of
  * blur nodes above it. So we compute from top to bottom.
  *
@@ -4047,7 +4068,6 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 	}
 
 	bool blur = list_con.blur_len > 0;
-	scene_output->blur_scratch |= blur;
 	if (blur) {
 		// Rule 1 of blur
 		scene_output_grow_blur_damage(scene_output, list_data, list_len, &render_data,
@@ -4137,6 +4157,7 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 	pixman_region32_init(&render_data.damage);
 	wlr_damage_ring_rotate_buffer(&scene_output->damage_ring, buffer,
 		&render_data.damage);
+	pixman_region32_clear(&scene_output->blur_damage);
 
 	scene_output->in_point++;
 	struct wlr_render_pass *render_pass = wlr_renderer_begin_buffer_pass(output->renderer, buffer,
@@ -4146,7 +4167,8 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		.signal_timeline = scene_output->in_timeline,
 		.signal_point = scene_output->in_point,
 		// Rule 4 of blur
-		.commit_region = scene_output->blur_scratch ? &render_data.damage : NULL,
+		.commit_region = &render_data.damage,
+		.blur = blur,
 	});
 	if (render_pass == NULL) {
 		wlr_buffer_unlock(buffer);

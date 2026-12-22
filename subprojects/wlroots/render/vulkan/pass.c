@@ -1445,7 +1445,8 @@ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *rend
 	bool using_linear_pathway = inv_eotf == WLR_COLOR_TRANSFER_FUNCTION_EXT_LINEAR;
 	bool using_srgb_pathway = inv_eotf == WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
 		buffer->srgb.out.framebuffer != VK_NULL_HANDLE;
-	if (options != NULL && options->commit_region != NULL) {
+	if (options != NULL && options->blur) {
+		// Blur reads the blend image
 		using_linear_pathway = false;
 		using_srgb_pathway = false;
 	}

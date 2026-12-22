@@ -132,6 +132,7 @@ struct wlr_scene_node {
 	struct {
 		pixman_region32_t visible;
 		pixman_region32_t unoccluded;
+		uint64_t blur_outputs;
 	} WLR_PRIVATE;
 
 	struct wlr_scene_node_info info;
@@ -378,8 +379,7 @@ struct wlr_scene_output {
 
 		// Region the blur nodes read to compute blur, in layout coordinates
 		pixman_region32_t blur_halo;
-		// We are rendering with blur, so the buffers may contain blur data
-		bool blur_scratch;
+		pixman_region32_t blur_damage;
 	} WLR_PRIVATE;
 };
 
