@@ -2939,7 +2939,10 @@ static struct wlr_vk_render_format_setup *find_or_create_render_setup(
 				.dstAccessMask = VK_ACCESS_UNIFORM_READ_BIT |
 					VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
 					VK_ACCESS_INDIRECT_COMMAND_READ_BIT |
-					VK_ACCESS_SHADER_READ_BIT,
+					VK_ACCESS_SHADER_READ_BIT |
+					// to load the image
+					VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+					VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 			},
 			{
 				.srcSubpass = 0,
