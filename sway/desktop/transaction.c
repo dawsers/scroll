@@ -616,9 +616,10 @@ static void animate_view(struct sway_container *con,
 	struct wlr_scene_blur *blur = con->blur;
 	wlr_scene_node_set_position(&blur->node, decoration->node.x, decoration->node.y);
 	wlr_scene_blur_set_size(blur, width, height);
+	const double outer_radius = decoration->border_radius > 0.0 && decoration->border ?
+		decoration->border_radius + decoration->border_width : decoration->border_radius;
 	wlr_scene_blur_set_radius(blur, decoration->title_bar ?
-		decoration->title_bar_border_radius : decoration->border_radius,
-		decoration->border_radius);
+		decoration->title_bar_border_radius : outer_radius, outer_radius);
 	wlr_scene_blur_set_params(blur, con->pending.decoration.blur_passes,
 		con->pending.decoration.blur_size * scale);
 	wlr_scene_blur_set_alpha(blur, shadow_alpha);
