@@ -46,17 +46,17 @@ struct cmd_results *cmd_decoration(int argc, char **argv) {
 	}
 	int i = 0;
 	while (i < argc) {
-		if (strcmp(argv[i], "border_radius") == 0) {
+		if (strcmp(argv[i], "border_radius") == 0 && i + 1 < argc) {
 			container->pending.decoration.border_radius = fmax(atoi(argv[++i]), 0); ++i;
-		} else if (strcmp(argv[i], "shadow") == 0) {
+		} else if (strcmp(argv[i], "shadow") == 0 && i + 1 < argc) {
 			container->pending.decoration.shadow = parse_boolean(argv[++i], true); ++i;
-		} else if (strcmp(argv[i], "shadow_dynamic") == 0) {
+		} else if (strcmp(argv[i], "shadow_dynamic") == 0 && i + 1 < argc) {
 			container->pending.decoration.shadow_dynamic = parse_boolean(argv[++i], true); ++i;
-		} else if (strcmp(argv[i], "shadow_size") == 0) {
+		} else if (strcmp(argv[i], "shadow_size") == 0 && i + 1 < argc) {
 			container->pending.decoration.shadow_size = atoi(argv[++i]); ++i;
-		} else if (strcmp(argv[i], "shadow_blur") == 0) {
+		} else if (strcmp(argv[i], "shadow_blur") == 0 && i + 1 < argc) {
 			container->pending.decoration.shadow_blur = atoi(argv[++i]); ++i;
-		} else if (strcmp(argv[i], "shadow_offset") == 0) {
+		} else if (strcmp(argv[i], "shadow_offset") == 0 && i + 2 < argc) {
 			container->pending.decoration.shadow_offset_x = atoi(argv[++i]);
 			container->pending.decoration.shadow_offset_y = atoi(argv[++i]); ++i;
 		} else if (strcmp(argv[i], "shadow_color") == 0 && (i + 1 < argc && argv[i+ 1][0] == '#')) {
@@ -69,7 +69,7 @@ struct cmd_results *cmd_decoration(int argc, char **argv) {
 			container->pending.decoration.shadow_color_b = fcolor[2];
 			container->pending.decoration.shadow_color_a = fcolor[3];
 			++i;
-		} else if (strcmp(argv[i], "dim") == 0) {
+		} else if (strcmp(argv[i], "dim") == 0 && i + 1 < argc) {
 			container->pending.decoration.dim = parse_boolean(argv[++i], true); ++i;
 		} else if (strcmp(argv[i], "dim_color") == 0 && (i + 1 < argc && argv[i+ 1][0] == '#')) {
 			uint32_t color;
@@ -112,17 +112,17 @@ struct cmd_results *cmd_default_decoration(int argc, char **argv) {
 	}
 	int i = 0;
 	while (i < argc) {
-		if (strcmp(argv[i], "border_radius") == 0) {
+		if (strcmp(argv[i], "border_radius") == 0 && i + 1 < argc) {
 			config->decoration.border_radius = fmax(atoi(argv[++i]), 0); ++i;
-		} else if (strcmp(argv[i], "shadow") == 0) {
+		} else if (strcmp(argv[i], "shadow") == 0 && i + 1 < argc) {
 			config->decoration.shadow = parse_boolean(argv[++i], true); ++i;
-		} else if (strcmp(argv[i], "shadow_dynamic") == 0) {
+		} else if (strcmp(argv[i], "shadow_dynamic") == 0 && i + 1 < argc) {
 			config->decoration.shadow_dynamic = parse_boolean(argv[++i], true); ++i;
-		} else if (strcmp(argv[i], "shadow_size") == 0) {
+		} else if (strcmp(argv[i], "shadow_size") == 0 && i + 1 < argc) {
 			config->decoration.shadow_size = atoi(argv[++i]); ++i;
-		} else if (strcmp(argv[i], "shadow_blur") == 0) {
+		} else if (strcmp(argv[i], "shadow_blur") == 0 && i + 1 < argc) {
 			config->decoration.shadow_blur = atoi(argv[++i]); ++i;
-		} else if (strcmp(argv[i], "shadow_offset") == 0) {
+		} else if (strcmp(argv[i], "shadow_offset") == 0 && i + 2 < argc) {
 			config->decoration.shadow_offset[0] = atoi(argv[++i]);
 			config->decoration.shadow_offset[1] = atoi(argv[++i]); ++i;
 		} else if (strcmp(argv[i], "shadow_color") == 0 && (i + 1 < argc && argv[i+ 1][0] == '#')) {
@@ -130,7 +130,7 @@ struct cmd_results *cmd_default_decoration(int argc, char **argv) {
 			parse_color(argv[++i], &color);
 			color_to_rgba(config->decoration.shadow_color, color);
 			++i;
-		} else if (strcmp(argv[i], "dim") == 0) {
+		} else if (strcmp(argv[i], "dim") == 0 && i + 1 < argc) {
 			config->decoration.dim = parse_boolean(argv[++i], true); ++i;
 		} else if (strcmp(argv[i], "dim_color") == 0 && (i + 1 < argc && argv[i+ 1][0] == '#')) {
 			uint32_t color;
