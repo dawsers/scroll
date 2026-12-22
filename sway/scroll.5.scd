@@ -1679,9 +1679,9 @@ The default colors are:
 		Blur needs the Vulkan renderer (default).
 	_blur_passes_: How strong the blur is, from 1 to 8. Each pass doubles the
 		radius of the blur, and makes it a little more expensive. 0 turns
-		the blur off. Default is 2.
+		the blur off. Default is 3.
 	_blur_size_: Fine control of the radius of the blur. It is the distance
-		between the samples, in pixels, from 0 to 100. Default is 5.
+		between the samples, in pixels, from 0 to 100. Default is 2.
 
 *default_floating_border* normal|none|pixel|csd [<n>]
 	Set default border style for new floating windows. This only applies to

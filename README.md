@@ -524,7 +524,7 @@ titlebar_border_radius 8
 # the default decoration for windows has rounded borders of 12px radius
 default_decoration border_radius 12
 # These are all the options you can tweak for the default decoration
-# default_decoration border_radius 12 shadow true shadow_dynamic true shadow_size 40 shadow_blur 30 shadow_offset 40 40 shadow_color #00000070 dim false dim_color #00000040 blur false blur_passes 2 blur_size 5
+# default_decoration border_radius 12 shadow true shadow_dynamic true shadow_size 40 shadow_blur 30 shadow_offset 40 40 shadow_color #00000070 dim false dim_color #00000040 blur false blur_passes 3 blur_size 2
 
 # Use an inner gap of 4 and an outer gap of 20
 gaps inner 4
@@ -2050,9 +2050,9 @@ With the `decoration` command it also accepts `toggle`. For example
 `bindsym $mod+b decoration blur toggle`, and it can be set per window
 with `for_window [app_id="kitty"] decoration blur true`.
 * `blur_passes`: How strong the blur is, from 1 to 8. Each pass doubles the
-radius of the blur. Default is 2.
+radius of the blur. Default is 3.
 * `blur_size`: Fine control for the radius of the blur. It defines the distance
-between samples, in pixels, from 0 to 100. Default is 5.
+between samples, in pixels, from 0 to 100. Default is 2.
 
 `layer_blur <namespace> true|false [passes <n>] [size <n>]`: Turns layer
 surface blur on/off. `namespace` defines the layer surface to configure, like

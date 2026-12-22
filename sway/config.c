@@ -439,8 +439,8 @@ static void config_defaults(struct sway_config *config) {
 	config->decoration.shadow_color[2] = 0.0f;
 	config->decoration.shadow_color[3] = 0.4375f;
 	config->decoration.blur = false;
-	config->decoration.blur_passes = 2;
-	config->decoration.blur_size = 5.0;
+	config->decoration.blur_passes = 3;
+	config->decoration.blur_size = 2.0;
 	config->hide_edge_borders = E_NONE;
 	config->hide_edge_borders_smart = ESMART_OFF;
 	config->hide_lone_tab = false;
