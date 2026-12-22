@@ -11,6 +11,13 @@
 #include "sway/swaynag.h"
 #include "util.h"
 
+static void swaynag_close_pipe(struct swaynag_instance *swaynag) {
+	if (swaynag->detailed && swaynag->fd[1] >= 0) {
+		close(swaynag->fd[1]);
+		swaynag->fd[1] = -1;
+	}
+}
+
 static void handle_swaynag_client_destroy(struct wl_listener *listener,
 		void *data) {
 	struct swaynag_instance *swaynag =
@@ -18,6 +25,7 @@ static void handle_swaynag_client_destroy(struct wl_listener *listener,
 	wl_list_remove(&swaynag->client_destroy.link);
 	wl_list_init(&swaynag->client_destroy.link);
 	swaynag->client = NULL;
+	swaynag_close_pipe(swaynag);
 }
 
 bool swaynag_spawn(const char *swaynag_command,
@@ -106,9 +114,7 @@ failed:
 			sway_log_errno(SWAY_ERROR, "close failed");
 			return false;
 		}
-		if (close(swaynag->fd[1]) != 0) {
-			sway_log_errno(SWAY_ERROR, "close failed");
-		}
+		swaynag_close_pipe(swaynag);
 	}
 	return false;
 }
@@ -137,13 +143,17 @@ void swaynag_log(const char *swaynag_command, struct swaynag_instance *swaynag,
 		return;
 	}
 
-	write(swaynag->fd[1], str, strlen(str));
+	if (swaynag->fd[1] >= 0) {
+		write(swaynag->fd[1], str, strlen(str));
+	} else {
+		sway_log(SWAY_ERROR, "scrollnag is already open, it cannot show: %s", str);
+	}
 
 	free(str);
 }
 
 void swaynag_show(struct swaynag_instance *swaynag) {
-	if (swaynag->detailed && swaynag->client != NULL) {
-		close(swaynag->fd[1]);
+	if (swaynag->client != NULL) {
+		swaynag_close_pipe(swaynag);
 	}
 }
