@@ -573,17 +573,6 @@ static void init_level(VkCommandBuffer cb, struct wlr_vk_blur_level *level) {
 	level->initialized = true;
 }
 
-static void memory_barrier(VkCommandBuffer cb,
-		VkPipelineStageFlags src_stage, VkAccessFlags src_access,
-		VkPipelineStageFlags dst_stage, VkAccessFlags dst_access) {
-	VkMemoryBarrier barrier = {
-		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-		.srcAccessMask = src_access,
-		.dstAccessMask = dst_access,
-	};
-	vkCmdPipelineBarrier(cb, src_stage, dst_stage, 0, 1, &barrier, 0, NULL, 0, NULL);
-}
-
 // Draws the quad that covers the viewport once per rectangle of a region,
 // clipped to it
 static void draw_rects(VkCommandBuffer cb, const pixman_region32_t *region) {
@@ -711,12 +700,11 @@ void vulkan_render_pass_add_blur(struct wlr_vk_render_pass *pass,
 	wlr_region_expand(&need, &clip, wlr_render_blur_get_distance(passes, options->size));
 	pixman_region32_intersect_rect(&need, &need, 0, 0, width, height);
 
-	// The frame cannot be read while rendering, so end the render pass
+	// The frame cannot be read while rendering, so end the render pass. The
+	// external dependencies of the render passes synchronize everything, there
+	// is no need for memory barriers.
 	vkCmdNextSubpass(cb, VK_SUBPASS_CONTENTS_INLINE);
 	vkCmdEndRenderPass(cb);
-	memory_barrier(cb,
-		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
 
 	pass->blur_pyramid = pyramid;
 	for (int i = 0; i < passes; i++) {
@@ -745,10 +733,6 @@ void vulkan_render_pass_add_blur(struct wlr_vk_render_pass *pass,
 	pixman_region32_fini(&need);
 
 	// Back to the frame
-	memory_barrier(cb,
-		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
-		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
 	VkRenderPassBeginInfo rp_info = {
 		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
 		.renderArea = { .extent = { width, height } },
