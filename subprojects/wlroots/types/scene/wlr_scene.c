@@ -1940,6 +1940,35 @@ struct wlr_scene_buffer *wlr_scene_buffer_create(struct wlr_scene_tree *parent,
 	return scene_buffer;
 }
 
+// The box where scene_entry_render() renders a node, in output buffer coordinates
+static void scene_node_get_buffer_box(struct wlr_scene_node *node, double x, double y,
+		const struct wlr_scene_workspace_data *workspace, const struct render_data *data,
+		struct wlr_box *box) {
+	struct wlr_fbox fbox = {
+		.x = x,
+		.y = y,
+	};
+	scene_node_get_size(node, &fbox.width, &fbox.height);
+	if (workspace) {
+		workspace_layout_to_mini(workspace, &fbox);
+	}
+	fbox.x -= data->logical.x;
+	fbox.y -= data->logical.y;
+	transform_output_box(&fbox, data);
+
+	box->x = floor(fbox.x + 0.5);
+	box->y = floor(fbox.y + 0.5);
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		box->width = round(fbox.width);
+		box->height = round(fbox.height);
+	} else {
+		// Round the edges, not the size, so two nodes that share an edge on the
+		// layout share it on the output too
+		box->width = (int)floor(fbox.x + fbox.width + 0.5) - box->x;
+		box->height = (int)floor(fbox.y + fbox.height + 0.5) - box->y;
+	}
+}
+
 void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buffer,
 		struct wlr_buffer *buffer, const struct wlr_scene_buffer_set_buffer_options *options) {
 	const struct wlr_scene_buffer_set_buffer_options default_options = {0};
@@ -2027,41 +2056,42 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 	wlr_fbox_transform(&box, &box, scene_buffer->transform,
 		buffer->width, buffer->height);
 
-	double scale_x, scale_y;
-	if (scene_buffer->dst_width || scene_buffer->dst_height) {
-		scale_x = scene_buffer->dst_width / box.width;
-		scale_y = scene_buffer->dst_height / box.height;
-	} else {
-		scale_x = buffer->width / box.width;
-		scale_y = buffer->height / box.height;
-	}
-
 	struct wlr_scene_workspace_data workspace_data;
-	if (workspace && scene_cbs.workspace_data(workspace, &workspace_data)) {
-		struct wlr_fbox dst = { .x = lx, .y = ly };
-		scene_node_get_size(&scene_buffer->node, &dst.width, &dst.height);
-		const double width = dst.width, height = dst.height;
-		workspace_layout_to_mini(&workspace_data, &dst);
-		scale_x *= dst.width / width;
-		scale_y *= dst.height / height;
-		lx = dst.x;
-		ly = dst.y;
-	}
+	const bool in_workspace = workspace &&
+		scene_cbs.workspace_data(workspace, &workspace_data);
+
+	// The source box can start and end at a fraction of a pixel
+	struct wlr_box src_box;
+	scene_fbox_round_out(&src_box, &box);
 
 	pixman_region32_t trans_damage;
 	pixman_region32_init(&trans_damage);
 	wlr_region_transform(&trans_damage, damage,
 		scene_buffer->transform, buffer->width, buffer->height);
 	pixman_region32_intersect_rect(&trans_damage, &trans_damage,
-		box.x, box.y, box.width, box.height);
-	pixman_region32_translate(&trans_damage, -box.x, -box.y);
+		src_box.x, src_box.y, src_box.width, src_box.height);
+	pixman_region32_translate(&trans_damage, -src_box.x, -src_box.y);
 
 	struct wlr_scene *scene = scene_node_get_root(&scene_buffer->node);
 	struct wlr_scene_output *scene_output;
 	wl_list_for_each(scene_output, &scene->outputs, link) {
-		double output_scale = scene_output->output->scale;
-		double output_scale_x = output_scale * scale_x;
-		double output_scale_y = output_scale * scale_y;
+		struct wlr_output *output = scene_output->output;
+		struct render_data data = {
+			.transform = output->transform,
+			.scale = output->scale,
+			.logical = { .x = scene_output->x, .y = scene_output->y },
+		};
+		wlr_output_transformed_resolution(output, &data.trans_width, &data.trans_height);
+
+		// Use the same box as when rendering the buffer. Its position and size
+		// are rounded to pixels, so it is not exactly the one of the node scaled
+		struct wlr_box dst_box;
+		scene_node_get_buffer_box(&scene_buffer->node, lx, ly,
+			in_workspace ? &workspace_data : NULL, &data, &dst_box);
+		wlr_box_transform(&dst_box, &dst_box, output->transform,
+			output->width, output->height);
+		double output_scale_x = dst_box.width / box.width;
+		double output_scale_y = dst_box.height / box.height;
 		pixman_region32_t output_damage;
 		pixman_region32_init(&output_damage);
 		wlr_region_scale_xy(&output_damage, &trans_damage,
@@ -2076,15 +2106,19 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 		// buffer pixels, its contents will bleed into neighboring output pixels.
 		// Handle both cases by computing buffer_scale_{x,y} and checking if they are
 		// integer numbers; ceilf() is used to ensure that the distance is at least 1.
-		double buffer_scale_x = 1.0 / output_scale_x;
-		double buffer_scale_y = 1.0 / output_scale_y;
+		double buffer_scale_x = box.width / dst_box.width;
+		double buffer_scale_y = box.height / dst_box.height;
 		int dist_x = floor(buffer_scale_x) != buffer_scale_x ?
 			(int)ceilf(output_scale_x / 2.0) : 0;
 		int dist_y = floor(buffer_scale_y) != buffer_scale_y ?
 			(int)ceilf(output_scale_y / 2.0) : 0;
+		// The fraction of a pixel left out of the source box
+		dist_x += ceil((box.x - src_box.x) * output_scale_x);
+		dist_y += ceil((box.y - src_box.y) * output_scale_y);
 		// TODO: expand with per-axis distances
 		wlr_region_expand(&output_damage, &output_damage,
 			dist_x >= dist_y ? dist_x : dist_y);
+		pixman_region32_translate(&output_damage, dst_box.x, dst_box.y);
 
 		pixman_region32_t cull_region;
 		pixman_region32_init(&cull_region);
@@ -2094,14 +2128,11 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 			scene_node_add_blur_hidden(&scene_buffer->node, scene_output,
 				&cull_region);
 		}
-		scale_region(&cull_region, output_scale, true);
-		pixman_region32_translate(&cull_region, -lx * output_scale, -ly * output_scale);
+		pixman_region32_translate(&cull_region, -scene_output->x, -scene_output->y);
+		scale_region(&cull_region, output->scale, true);
 		pixman_region32_intersect(&output_damage, &output_damage, &cull_region);
 		pixman_region32_fini(&cull_region);
 
-		pixman_region32_translate(&output_damage,
-			round((lx - scene_output->x) * output_scale),
-			round((ly - scene_output->y) * output_scale));
 		output_to_buffer_coords(&output_damage, scene_output->output);
 		scene_output_damage_blur(scene_output, &output_damage,
 			scene_buffer->node.blur_outputs & (1ull << scene_output->index));
@@ -2696,17 +2727,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		return;
 	}
 
-	struct wlr_fbox dst_fbox = {
-		.x = entry->x,
-		.y = entry->y,
-	};
-	scene_node_get_size(node, &dst_fbox.width, &dst_fbox.height);
-	if (workspace) {
-		workspace_layout_to_mini(workspace, &dst_fbox);
-	}
-	dst_fbox.x -= data->logical.x;
-	dst_fbox.y -= data->logical.y;
-	transform_output_box(&dst_fbox, data);
+	struct wlr_box dst_box;
+	scene_node_get_buffer_box(node, entry->x, entry->y, workspace, data, &dst_box);
 
 	pixman_region32_t opaque;
 	pixman_region32_init(&opaque);
@@ -2714,20 +2736,6 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_translate(&opaque, -data->logical.x, -data->logical.y);
 	logical_to_buffer_coords(&opaque, data, false);
 	pixman_region32_subtract(&opaque, &render_region, &opaque);
-
-	struct wlr_box dst_box = {
-		.x = floor(dst_fbox.x + 0.5),
-		.y = floor(dst_fbox.y + 0.5),
-	};
-	if (node->type == WLR_SCENE_NODE_BUFFER) {
-		dst_box.width = round(dst_fbox.width);
-		dst_box.height = round(dst_fbox.height);
-	} else {
-		// Round the edges, not the size, so two nodes that share an edge on the
-		// layout share it on the output too
-		dst_box.width = (int)floor(dst_fbox.x + dst_fbox.width + 0.5) - dst_box.x;
-		dst_box.height = (int)floor(dst_fbox.y + dst_fbox.height + 0.5) - dst_box.y;
-	}
 
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:
@@ -4202,7 +4210,10 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 			pixman_region32_intersect(&opaque, &opaque, &entry->node->visible);
 
 			pixman_region32_translate(&opaque, -scene_output->x, -scene_output->y);
-			logical_to_buffer_coords(&opaque, &render_data, false);
+			scene_region_scale_inner(&opaque, render_data.scale, render_data.scale);
+			wlr_region_transform(&opaque, &opaque,
+				wlr_output_transform_invert(render_data.transform),
+				render_data.trans_width, render_data.trans_height);
 			pixman_region32_subtract(&background, &background, &opaque);
 			pixman_region32_fini(&opaque);
 		}
