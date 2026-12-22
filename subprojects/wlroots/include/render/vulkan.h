@@ -564,6 +564,9 @@ struct wlr_vk_render_pass {
 	bool has_commit_region;
 	pixman_region32_t commit_region;
 
+	// The pyramid used by blur, if any
+	struct wlr_vk_blur_pyramid *blur_pyramid;
+
 	struct wlr_drm_syncobj_timeline *signal_timeline;
 	uint64_t signal_point;
 

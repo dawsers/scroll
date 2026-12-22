@@ -19,7 +19,7 @@
  *
  * wlr_render_pass_add_blur().
  *
- * The filter is a dual Kawase blur. The frame being drawm iss halved `passes`
+ * The filter is a dual Kawase blur. The frame being drawn is halved `passes`
  * times into a pyramid of images (the levels), then doubled back up the same
  * levels, and the last doubling is drawn straight into the frame buffer, masked
  * by the rounded box of the blur.
@@ -548,8 +548,11 @@ static VkPipeline get_frame_pipeline(struct wlr_vk_renderer *renderer,
 
 // Clears a new level and puts it in LEVEL_LAYOUT. Outside of a render pass.
 static void init_level(VkCommandBuffer cb, struct wlr_vk_blur_level *level) {
+	// The stages are for a level that is cleared again after a failed frame
 	vulkan_change_layout(cb, level->image,
-		VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
+		VK_IMAGE_LAYOUT_UNDEFINED,
+		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT,
 		VK_ACCESS_TRANSFER_WRITE_BIT);
 	VkClearColorValue black = {0};
@@ -715,6 +718,7 @@ void vulkan_render_pass_add_blur(struct wlr_vk_render_pass *pass,
 		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
 
+	pass->blur_pyramid = pyramid;
 	for (int i = 0; i < passes; i++) {
 		if (!pyramid->levels[i].initialized) {
 			init_level(cb, &pyramid->levels[i]);

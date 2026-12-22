@@ -580,6 +580,11 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 	return true;
 
 error:
+	if (pass->blur_pyramid != NULL) {
+		for (int i = 0; i < pass->blur_pyramid->levels_len; i++) {
+			pass->blur_pyramid->levels[i].initialized = false;
+		}
+	}
 	free(render_wait);
 	vulkan_reset_command_buffer(stage_cb);
 	vulkan_reset_command_buffer(render_cb);
