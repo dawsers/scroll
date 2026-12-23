@@ -661,49 +661,61 @@ static void region_subtract_corners(pixman_region32_t *region, double x, double 
 	pixman_region32_fini(&corners);
 }
 
-// Adds the pixels completely inside a box to a region
-static void region_union_inner(pixman_region32_t *region, double x1, double y1,
+// Subtracts every pixel touched by a box from a region
+static void region_subtract_outer(pixman_region32_t *region, double x1, double y1,
 		double x2, double y2) {
-	const int ix1 = ceil(x1), iy1 = ceil(y1);
-	const int ix2 = floor(x2), iy2 = floor(y2);
-	if (ix2 > ix1 && iy2 > iy1) {
-		pixman_region32_union_rect(region, region, ix1, iy1, ix2 - ix1, iy2 - iy1);
-	}
+	pixman_region32_t box;
+	pixman_region32_init_rects(&box, &(pixman_box32_t){
+		floor(x1), floor(y1), ceil(x2), ceil(y2) }, 1);
+	pixman_region32_subtract(region, region, &box);
+	pixman_region32_fini(&box);
 }
 
 static void scene_decoration_opaque_region(const struct wlr_scene_decoration *decoration,
-		double x, double y, float scale, pixman_region32_t *opaque) {
-	const double x2 = x + decoration->width, y2 = y + decoration->height;
-	double top = y;
+		double x1, double y1, double x2, double y2, float scale, pixman_region32_t *opaque) {
+	pixman_region32_fini(opaque);
+	pixman_region32_init_rects(opaque, &(pixman_box32_t){
+		ceil(x1), ceil(y1), fmax(floor(x2), ceil(x1)), fmax(floor(y2), ceil(y1)) }, 1);
+
+	double top = y1;
 	if (decoration->title_bar) {
-		top = fmin(y + decoration->title_bar_height, y2);
-		if (decoration->title_bar_color[3] == 1.0f) {
-			region_union_inner(opaque, x, y, x2, top);
+		top = fmin(y1 + decoration->title_bar_height, y2);
+		if (decoration->title_bar_color[3] != 1.0f) {
+			region_subtract_outer(opaque, x1, y1, x2, top);
 		}
 	}
 	const double bw = decoration->border ? decoration->border_width : 0.0;
-	if (bw > 0.0) {
-		if (decoration->border_left_color[3] == 1.0f) {
-			region_union_inner(opaque, x, top, x + bw, y2);
-		}
-		if (decoration->border_right_color[3] == 1.0f) {
-			region_union_inner(opaque, x2 - bw, top, x2, y2);
-		}
-		// The left and right borders own the corners
-		if (decoration->border_top_color[3] == 1.0f) {
-			region_union_inner(opaque, x + bw, top, x2 - bw, top + bw);
-		}
-		if (decoration->border_bottom_color[3] == 1.0f) {
-			region_union_inner(opaque, x + bw, y2 - bw, x2 - bw, y2);
-		}
+	region_subtract_outer(opaque, x1 + bw, top + bw, x2 - bw, y2 - bw);
+	// The left and right borders own the corners
+	if (decoration->border_left_color[3] != 1.0f) {
+		region_subtract_outer(opaque, x1, top, x1 + bw, y2);
+	}
+	if (decoration->border_right_color[3] != 1.0f) {
+		region_subtract_outer(opaque, x2 - bw, top, x2, y2);
+	}
+	if (decoration->border_top_color[3] != 1.0f) {
+		region_subtract_outer(opaque, x1 + bw, top, x2 - bw, top + bw);
+	}
+	if (decoration->border_bottom_color[3] != 1.0f) {
+		region_subtract_outer(opaque, x1 + bw, y2 - bw, x2 - bw, y2);
 	}
 	const double radius = decoration->border_radius > 0.0 ? decoration->border_radius + bw : 0.0;
-	region_subtract_corners(opaque, x, y, decoration->width, decoration->height,
+	region_subtract_corners(opaque, x1, y1, x2 - x1, y2 - y1,
 		decoration->title_bar ? decoration->title_bar_border_radius : radius, radius, scale);
 }
 
+static bool scene_buffer_is_opaque(const struct wlr_scene_buffer *scene_buffer,
+		double width, double height) {
+	return scene_buffer->buffer_is_opaque ||
+		pixman_region32_contains_rectangle(&scene_buffer->opaque_region,
+			&(pixman_box32_t){ 0, 0, ceil(width), ceil(height) }) == PIXMAN_REGION_IN;
+}
+
+// `joined` is the box of a node rounded to pixels that are opaque if the node
+// is, or NULL to use the pixels that are completely inside the node
 static void scene_node_opaque_region(struct wlr_scene_node *node, double x, double y,
-		const struct wlr_scene_workspace_data *workspace, float scale, pixman_region32_t *opaque) {
+		const struct wlr_scene_workspace_data *workspace, float scale,
+		const struct wlr_box *joined, pixman_region32_t *opaque) {
 	double width, height;
 	scene_node_get_size(node, &width, &height);
 	const double layout_width = width, layout_height = height;
@@ -749,7 +761,10 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 			return;
 		}
 
-		if (!scene_buffer->buffer_is_opaque) {
+		if (joined != NULL && scene_buffer_is_opaque(scene_buffer, width, height)) {
+			pixman_region32_fini(opaque);
+			pixman_region32_init_rect(opaque, joined->x, joined->y, joined->width, joined->height);
+		} else if (!scene_buffer->buffer_is_opaque) {
 			pixman_region32_copy(opaque, &scene_buffer->opaque_region);
 			if (workspace) {
 				scene_region_scale_inner(opaque, width / layout_width, height / layout_height);
@@ -769,11 +784,9 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		}
 		return;
 	} else if (node->type == WLR_SCENE_NODE_DECORATION) {
-		// With a fractional scale there can be a one pixel gap between the
-		// content of a view and its borders
-		if (!workspace && scale >= 1.0f && floorf(scale) == scale) {
+		if (!workspace && scale >= 1.0f) {
 			scene_decoration_opaque_region(wlr_scene_decoration_from_node(node),
-				x, y, scale, opaque);
+				x, y, x + width, y + height, scale, opaque);
 		}
 		return;
 	} else if (node->type == WLR_SCENE_NODE_SHADOW || node->type == WLR_SCENE_NODE_BLUR) {
@@ -785,6 +798,9 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 }
 
 struct scene_update_data {
+	// The last decoration going from top to bottom, and its position
+	const struct wlr_scene_decoration *decoration;
+	double decoration_x, decoration_y;
 	pixman_region32_t *visible;
 	const pixman_region32_t *update_region;
 	struct wlr_box update_box;
@@ -1233,6 +1249,69 @@ static void scene_node_add_blur_hidden(struct wlr_scene_node *node,
 	pixman_region32_fini(&hidden);
 }
 
+static void scene_node_get_buffer_box(struct wlr_scene_node *node, double x, double y,
+	const struct wlr_scene_workspace_data *workspace, const struct render_data *data,
+	struct wlr_box *box);
+
+// The content of a window and its border share layout pixels when their common
+// edge is not at an integer coordinate. None of them covers those pixels
+// completely, but both do. If a node fills the inside of the last decoration,
+// without gaps on any output, returns in `joined` its box with the edges that
+// have an opaque border rounded outwards, and the others inwards.
+static bool scene_node_join_decoration(struct wlr_scene_node *node, double x, double y,
+		const struct scene_update_data *data, struct wlr_box *joined) {
+	const struct wlr_scene_decoration *decoration = data->decoration;
+	if (decoration == NULL || !decoration->border) {
+		return false;
+	}
+	const bool left = decoration->border_left_color[3] == 1.0f;
+	const bool right = decoration->border_right_color[3] == 1.0f;
+	const bool top = decoration->border_top_color[3] == 1.0f;
+	const bool bottom = decoration->border_bottom_color[3] == 1.0f;
+
+	struct wlr_box bounds;
+	scene_node_layout_bounds(node, x, y, &bounds);
+	struct wlr_scene_output *scene_output;
+	wl_list_for_each(scene_output, data->outputs, link) {
+		struct render_data output = {
+			.scale = scene_output->output->scale,
+			.logical = { .x = scene_output->x, .y = scene_output->y },
+		};
+		wlr_output_effective_resolution(scene_output->output,
+			&output.logical.width, &output.logical.height);
+		if (!wlr_box_intersects(&bounds, &output.logical)) {
+			continue;
+		}
+		// The pixels where they are rendered. The content uses the space of the
+		// hidden (transparent) borders
+		struct wlr_box content, frame;
+		scene_node_get_buffer_box(node, x, y, NULL, &output, &content);
+		scene_node_get_buffer_box((struct wlr_scene_node *)&decoration->node,
+			data->decoration_x, data->decoration_y, NULL, &output, &frame);
+		const int border = fmax(1.0, round(decoration->border_width * output.scale));
+		const int title_bar = decoration->title_bar ?
+			pixel_round(decoration->title_bar_height * output.scale) : 0;
+		if (content.x != frame.x + (left ? border : 0) ||
+				content.y != frame.y + title_bar + (top ? border : 0) ||
+				content.x + content.width != frame.x + frame.width - (right ? border : 0) ||
+				content.y + content.height != frame.y + frame.height - (bottom ? border : 0)) {
+			return false;
+		}
+	}
+
+	const double bw = decoration->border_width;
+	const double x1 = data->decoration_x + (left ? bw : 0.0);
+	const double y1 = data->decoration_y + (top ? bw : 0.0) +
+		(decoration->title_bar ? decoration->title_bar_height : 0.0);
+	const double x2 = data->decoration_x + decoration->width - (right ? bw : 0.0);
+	const double y2 = data->decoration_y + decoration->height - (bottom ? bw : 0.0);
+	joined->x = left ? floor(x1) : ceil(x1);
+	joined->y = top ? floor(y1) : ceil(y1);
+	joined->width = (right ? ceil(x2) : floor(x2)) - joined->x;
+	joined->height = (bottom ? ceil(y2) : floor(y2)) - joined->y;
+	return !wlr_box_empty(joined);
+}
+
 static bool scene_node_update_iterator(struct wlr_scene_node *node,
 		double lx, double ly, const struct scene_node_inherited *inherited,
 		void *_data) {
@@ -1241,6 +1320,19 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 
 	struct wlr_box bounds;
 	scene_node_layout_bounds(node, lx, ly, &bounds);
+	struct wlr_box joined;
+	const bool join = node->type == WLR_SCENE_NODE_BUFFER && !workspace &&
+		data->calculate_visibility &&
+		scene_node_join_decoration(node, lx, ly, data, &joined);
+	if (join) {
+		// Rounding to pixels can make it bigger than its size on the layout
+		const int x2 = fmax(bounds.x + bounds.width, joined.x + joined.width);
+		const int y2 = fmax(bounds.y + bounds.height, joined.y + joined.height);
+		bounds.x = fmin(bounds.x, joined.x);
+		bounds.y = fmin(bounds.y, joined.y);
+		bounds.width = x2 - bounds.x;
+		bounds.height = y2 - bounds.y;
+	}
 	if (inherited->output_box) {
 		wlr_box_intersection(&bounds, &bounds, inherited->output_box);
 	}
@@ -1261,7 +1353,23 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	if (data->calculate_visibility) {
 		pixman_region32_t opaque;
 		pixman_region32_init(&opaque);
-		scene_node_opaque_region(node, lx, ly, workspace, data->scale, &opaque);
+		if (node->type == WLR_SCENE_NODE_DECORATION) {
+			data->decoration = wlr_scene_decoration_from_node(node);
+			data->decoration_x = lx;
+			data->decoration_y = ly;
+		} else if (node->type == WLR_SCENE_NODE_BLUR && !workspace && data->scale >= 1.0f) {
+			// Blur is drawn in the same box as its decoration, so the pixels
+			// partially covered by both only show the border
+			struct wlr_scene_blur *blur = scene_blur_from_node(node);
+			if (blur->decoration != NULL) {
+				scene_decoration_opaque_region(blur->decoration,
+					floor(lx), floor(ly), ceil(lx + blur->width), ceil(ly + blur->height),
+					data->scale, &opaque);
+				pixman_region32_subtract(&node->visible, &node->visible, &opaque);
+				pixman_region32_clear(&opaque);
+			}
+		}
+		scene_node_opaque_region(node, lx, ly, workspace, data->scale, join ? &joined : NULL, &opaque);
 		pixman_region32_intersect(&opaque, &opaque, &node->visible);
 		pixman_region32_subtract(data->visible, data->visible, &opaque);
 		pixman_region32_fini(&opaque);
@@ -2740,7 +2848,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 
 	pixman_region32_t opaque;
 	pixman_region32_init(&opaque);
-	scene_node_opaque_region(node, entry->x, entry->y, workspace, data->scale, &opaque);
+	scene_node_opaque_region(node, entry->x, entry->y, workspace, data->scale, NULL, &opaque);
 	pixman_region32_translate(&opaque, -data->logical.x, -data->logical.y);
 	logical_to_buffer_coords(&opaque, data, false);
 	pixman_region32_subtract(&opaque, &render_region, &opaque);
@@ -4220,7 +4328,8 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 			pixman_region32_t opaque;
 			pixman_region32_init(&opaque);
 			scene_node_opaque_region(entry->node, entry->x, entry->y,
-				entry->in_workspace ? &entry->workspace : NULL, render_data.scale, &opaque);
+				entry->in_workspace ? &entry->workspace : NULL, render_data.scale,
+				NULL, &opaque);
 			pixman_region32_intersect(&opaque, &opaque, &entry->node->visible);
 
 			pixman_region32_translate(&opaque, -scene_output->x, -scene_output->y);
