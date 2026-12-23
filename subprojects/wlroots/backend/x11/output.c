@@ -362,7 +362,7 @@ static bool output_commit_buffer(struct wlr_x11_output *output,
 		int rects_len = 0;
 		const pixman_box32_t *rects = pixman_region32_rectangles(&output->exposed, &rects_len);
 
-		xcb_rectangle_t *xcb_rects = calloc(rects_len, sizeof(xcb_rectangle_t));
+		xcb_rectangle_t *xcb_rects = calloc(rects_len, sizeof(xcb_rects[0]));
 		if (!xcb_rects) {
 			goto error;
 		}

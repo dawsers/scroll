@@ -381,7 +381,7 @@ struct wlr_tablet_v2_tablet_pad *wlr_tablet_pad_create(
 	pad->grab = &pad->default_grab;
 
 	pad->group_count = wl_list_length(&wlr_pad->groups);
-	pad->groups = calloc(pad->group_count, sizeof(uint32_t));
+	pad->groups = calloc(pad->group_count, sizeof(pad->groups[0]));
 	if (!pad->groups) {
 		free(pad);
 		return NULL;

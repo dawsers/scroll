@@ -35,7 +35,7 @@ static void add_pad_group_from_libinput(struct wlr_tablet_pad *pad,
 			++group->ring_count;
 		}
 	}
-	group->rings = calloc(group->ring_count, sizeof(unsigned int));
+	group->rings = calloc(group->ring_count, sizeof(group->rings[0]));
 	if (group->rings == NULL) {
 		goto group_fail;
 	}
@@ -52,7 +52,7 @@ static void add_pad_group_from_libinput(struct wlr_tablet_pad *pad,
 			++group->strip_count;
 		}
 	}
-	group->strips = calloc(group->strip_count, sizeof(unsigned int));
+	group->strips = calloc(group->strip_count, sizeof(group->strips[0]));
 	if (group->strips == NULL) {
 		goto group_fail;
 	}
@@ -68,7 +68,7 @@ static void add_pad_group_from_libinput(struct wlr_tablet_pad *pad,
 			++group->button_count;
 		}
 	}
-	group->buttons = calloc(group->button_count, sizeof(unsigned int));
+	group->buttons = calloc(group->button_count, sizeof(group->buttons[0]));
 	if (group->buttons == NULL) {
 		goto group_fail;
 	}
