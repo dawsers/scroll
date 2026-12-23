@@ -1744,6 +1744,9 @@ void container_fullscreen_disable(struct sway_container *con) {
 	if (con->pending.fullscreen_mode == FULLSCREEN_WORKSPACE) {
 		if (con->pending.workspace) {
 			con->pending.workspace->fullscreen = NULL;
+			// The current state of the workspace points to the container, and
+			// the workspace won't be arranged if hidden, so dirty it.
+			node_set_dirty(&con->pending.workspace->node);
 		}
 	} else {
 		root->fullscreen_global = NULL;
