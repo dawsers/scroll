@@ -141,10 +141,12 @@ void seatop_begin_resize_tiling(struct sway_seat *seat,
 	}
 
 	view_get_constraints(e->con->view, &e->min_width, &e->max_width, &e->min_height, &e->max_height);
-	e->min_width = fmax(e->min_width, 1.0) + 2.0 * e->con->pending.border_thickness;
-	e->max_width += 2.0 * e->con->pending.border_thickness;
-	e->min_height = fmax(e->min_height, 1.0) + 2.0 * e->con->pending.border_thickness;
-	e->max_height += 2.0 * e->con->pending.border_thickness;
+	const double borders = 2.0 *
+		container_snap_length(e->con, e->con->pending.border_thickness);
+	e->min_width = fmax(e->min_width, 1.0) + borders;
+	e->max_width += borders;
+	e->min_height = fmax(e->min_height, 1.0) + borders;
+	e->max_height += borders;
 	if (config->mouse_resize_tiling_limit) {
 		struct sway_workspace *workspace = e->con->pending.workspace;
 		if (workspace) {

@@ -437,6 +437,13 @@ void view_reconfigure(struct sway_view *view);
 void view_get_animation_scales(struct sway_view *view, double *wscale, double *hscale);
 
 /**
+ * The size of the content of a view (in layout coordinates) in the current frame
+ * of an animation, or its final one if there is no animation.
+ */
+void view_get_animation_sizes(struct sway_view *view,
+	const struct sway_container_state *state, double *wt, double *ht);
+
+/**
  * Returns the combination of workspace and content scale, or -1.0 if it is
  * not scaled.
  */

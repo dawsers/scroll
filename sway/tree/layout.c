@@ -1173,9 +1173,11 @@ static double natural_width_fraction(struct sway_workspace *workspace,
 	if (!con->view) {
 		return 0.5;
 	}
-	double width = view_surface_to_layout(con->view, con->view->natural_width);
+	struct sway_output *output = workspace->output;
+	double width = output_snap_length(output,
+		view_surface_to_layout(con->view, con->view->natural_width));
 	if (con->pending.border == B_PIXEL || con->pending.border == B_NORMAL) {
-		width += 2 * con->pending.border_thickness;
+		width += 2 * output_snap_length(output, con->pending.border_thickness);
 	}
 	return fmin((width + 2 * workspace->gaps_inner) / workspace->width, 1.0);
 }
@@ -1185,12 +1187,14 @@ static double natural_height_fraction(struct sway_workspace *workspace,
 	if (!con->view) {
 		return 0.5;
 	}
-	double height = view_surface_to_layout(con->view, con->view->natural_height);
+	struct sway_output *output = workspace->output;
+	double height = output_snap_length(output,
+		view_surface_to_layout(con->view, con->view->natural_height));
 	if (con->pending.border == B_PIXEL || con->pending.border == B_NORMAL) {
-		height += 2 * con->pending.border_thickness;
+		height += 2 * output_snap_length(output, con->pending.border_thickness);
 	}
 	if (con->pending.border == B_NORMAL) {
-		height += container_titlebar_height();
+		height += output_snap_length(output, container_titlebar_height());
 	}
 	return fmin((height + 2 * workspace->gaps_inner) / workspace->height, 1.0);
 }

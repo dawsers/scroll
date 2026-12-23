@@ -1,3 +1,4 @@
+#include <math.h>
 #include <assert.h>
 #include <ctype.h>
 #include <string.h>
@@ -447,6 +448,15 @@ void output_get_box(struct sway_output *output, struct wlr_box *box) {
 	box->y = output->ly;
 	box->width = output->width;
 	box->height = output->height;
+}
+
+double output_snap_length(struct sway_output *output, double length) {
+	if (length <= 0.0) {
+		return 0.0;
+	}
+	const double scale = output ? output->wlr_output->scale : 1.0;
+	// The same rounding as pixel_round() in wlr_scene.c
+	return fmax(1.0, floor(length * scale + 0.5 + 2e-3)) / scale;
 }
 
 static void handle_destroy_non_desktop(struct wl_listener *listener, void *data) {

@@ -145,8 +145,10 @@ static struct cmd_results *resize_adjust_tiled(struct sway_container *current,
 	if (current->view) {
 		double min_width, max_width, min_height, max_height;
 		view_get_constraints(current->view, &min_width, &max_width, &min_height, &max_height);
-		min_size = (horizontal ? min_width : min_height) + 2.0 * current->pending.border_thickness;
-		max_size = (horizontal ? max_width : max_height) + 2.0 * current->pending.border_thickness;
+		const double borders = 2.0 *
+			container_snap_length(current, current->pending.border_thickness);
+		min_size = (horizontal ? min_width : min_height) + borders;
+		max_size = (horizontal ? max_width : max_height) + borders;
 	}
 
 	if (amount->unit == MOVEMENT_UNIT_DEFAULT) {

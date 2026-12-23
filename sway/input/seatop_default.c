@@ -49,15 +49,13 @@ static enum wlr_edges find_edge(struct sway_container *cont,
 
 	double cx, cy;
 	cursor_get_global_position(cursor, cont->pending.workspace, &cx, &cy);
-	const double scale = layout_transform_container_scale(cont, true);
 	struct wlr_fbox box;
 	layout_container_global_box(cont, true, &box);
-	const double x = box.x, y = box.y, width = box.width, height = box.height;
-	const double yb = y + (cont->pending.border == B_NORMAL ?
-		scale * container_titlebar_height() : 0.0);
+	const struct wlr_scene_decoration *frame = cont->decoration.full;
+	const double x = box.x, y = box.y, width = frame->width, height = frame->height;
+	const double yb = y + (frame->title_bar ? frame->title_bar_height : 0.0);
 	enum wlr_edges edge = 0;
-	const double border_thickness = cont->pending.border_thickness > 0 ?
-		fmax(1.0, scale * cont->pending.border_thickness) : 0.0;
+	const double border_thickness = frame->border_width;
 	if (cont->pending.border_left && cx < x + border_thickness) {
 		edge |= WLR_EDGE_LEFT;
 	}

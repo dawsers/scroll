@@ -511,9 +511,9 @@ static void animate_view(struct sway_container *con,
 		view_reconfigure(con->view);
 		return;
 	}
-	double border_top = container_titlebar_height() * scale;
+	double border_top = container_snap_length(con, container_titlebar_height() * scale);
 	double border_width = con->current.border_thickness > 0 ?
-		fmax(1.0, con->current.border_thickness * scale) : 0.0;
+		container_snap_length(con, fmax(1.0, con->current.border_thickness * scale)) : 0.0;
 
 	if (title_bar && con->current.border != B_NORMAL) {
 		wlr_scene_node_set_enabled(&con->title_bar.tree->node, false);
@@ -547,6 +547,12 @@ static void animate_view(struct sway_container *con,
 	}
 
 	double border_left = con->current.border_left ? border_width : 0;
+	double border_right = con->current.border_right ? border_width : 0;
+	double border_bottom = con->current.border_bottom ? border_width : 0;
+	double content_width, content_height;
+	view_get_animation_sizes(con->view, &con->pending, &content_width, &content_height);
+	width = border_left + container_snap_length(con, scale * content_width) + border_right;
+	height = border_top + container_snap_length(con, scale * content_height) + border_bottom;
 	wlr_scene_decoration_set_size(con->decoration.full, width, height);
 	wlr_scene_decoration_set_border_width(con->decoration.full, border_width);
 	wlr_scene_decoration_set_border_radius(con->decoration.full, con->view->using_csd ?

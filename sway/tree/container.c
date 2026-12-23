@@ -442,7 +442,8 @@ void container_arrange_title_bar(struct sway_container *con) {
 		return;
 	}
 
-	wlr_scene_decoration_set_title_bar(con->decoration.full, true, scale * height, scale * config->titlebar_border_radius);
+	wlr_scene_decoration_set_title_bar(con->decoration.full, true,
+		container_snap_length(con, scale * height), scale * config->titlebar_border_radius);
 
 	container_update(con);
 }
@@ -882,6 +883,11 @@ size_t container_titlebar_height(void) {
 	return config->font_height + config->titlebar_v_padding * 2;
 }
 
+double container_snap_length(struct sway_container *con, double length) {
+	struct sway_workspace *ws = con->pending.workspace;
+	return output_snap_length(ws ? ws->output : NULL, length);
+}
+
 void floating_calculate_constraints(int *min_width, int *max_width,
 		int *min_height, int *max_height) {
 	if (config->floating_minimum_width == -1) { // no minimum
@@ -1204,8 +1210,10 @@ void container_set_geometry_from_content(struct sway_container *con) {
 			container_titlebar_height() : 0;
 		top += border_width;
 	}
-	con->pending.x = con->pending.content_x - border_width;
-	con->pending.y = con->pending.content_y - top;
+	const double border = container_snap_length(con, border_width);
+	con->pending.x = con->pending.content_x - border;
+	con->pending.y = con->pending.content_y - border -
+		container_snap_length(con, top - border_width);
 	con->pending.width = view_surface_to_layout(con->view, con->pending.content_width) + border_width * 2;
 	con->pending.height = top + border_width + view_surface_to_layout(con->view, con->pending.content_height);
 	node_set_dirty(&con->node);

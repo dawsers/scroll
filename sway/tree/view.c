@@ -433,6 +433,24 @@ void view_position(struct sway_container *view, bool *left, bool *right,
 	}
 }
 
+// The size in layout coordinates of content of `size` surface units when it
+// is rendered (a whole number of output pixels)
+static double view_content_to_layout(struct sway_view *view, double size) {
+	return container_snap_length(view->container, view_surface_to_layout(view, size));
+}
+
+// Returns the biggest content size (in surface units) that, when rendered, fits
+// in `length` (in layout coordinates)
+static double view_fit_content(struct sway_view *view, double length) {
+	// Sizes come from fractions, so they are not exact
+	length += 0.01;
+	double size = ceil(view_layout_to_surface(view, length));
+	while (size > 1.0 && view_content_to_layout(view, size) > length) {
+		--size;
+	}
+	return fmax(size, 1.0);
+}
+
 void view_autoconfigure(struct sway_view *view) {
 	struct sway_container *con = view->container;
 	struct sway_workspace *ws = con->pending.workspace;
@@ -495,46 +513,31 @@ void view_autoconfigure(struct sway_view *view) {
 		}
 	}
 
-	double x, y, width, height;
-	switch (con->pending.border) {
-	default:
-	case B_CSD:
-	case B_NONE:
-		x = con->pending.x;
-		y = con->pending.y;
-		width = con->pending.width;
-		height = con->pending.height;
-		break;
-	case B_PIXEL:
-		x = con->pending.x + con->pending.border_thickness * con->pending.border_left;
-		y = con->pending.y + con->pending.border_thickness * con->pending.border_top;
-		width = con->pending.width
-			- con->pending.border_thickness * con->pending.border_left
-			- con->pending.border_thickness * con->pending.border_right;
-		height = con->pending.height
-			- con->pending.border_thickness * con->pending.border_top
-			- con->pending.border_thickness * con->pending.border_bottom;
-		break;
-	case B_NORMAL:
-		// Height is: 1px border + 3px pad + title height + 3px pad + 1px border
-		x = con->pending.x + con->pending.border_thickness * con->pending.border_left;
-		width = con->pending.width
-			- con->pending.border_thickness * con->pending.border_left
-			- con->pending.border_thickness * con->pending.border_right;
-		y = con->pending.y + container_titlebar_height()
-			+ con->pending.border_thickness * con->pending.border_top;
-		height = con->pending.height - container_titlebar_height()
-			- con->pending.border_thickness * con->pending.border_top
-			- con->pending.border_thickness * con->pending.border_bottom;
-		break;
+	double border = con->pending.border == B_PIXEL || con->pending.border == B_NORMAL ?
+		con->pending.border_thickness : 0.0;
+	double title_bar = con->pending.border == B_NORMAL ? container_titlebar_height() : 0.0;
+	const bool floating = container_is_floating(con);
+	const double snapped_border = container_snap_length(con, border);
+	const double snapped_title_bar = container_snap_length(con, title_bar);
+	if (!floating) {
+		border = snapped_border;
+		title_bar = snapped_title_bar;
 	}
+	const double width = con->pending.width
+		- border * con->pending.border_left - border * con->pending.border_right;
+	const double height = con->pending.height - title_bar
+		- border * con->pending.border_top - border * con->pending.border_bottom;
 
-	con->pending.content_x = x;
-	con->pending.content_y = y;
-	width = view_layout_to_surface(view, width);
-	height = view_layout_to_surface(view, height);
-	con->pending.content_width = fmax(width, 1);
-	con->pending.content_height = fmax(height, 1);
+	con->pending.content_x = con->pending.x + snapped_border * con->pending.border_left;
+	con->pending.content_y = con->pending.y + snapped_title_bar +
+		snapped_border * con->pending.border_top;
+	if (floating) {
+		con->pending.content_width = fmax(1.0, round(view_layout_to_surface(view, width)));
+		con->pending.content_height = fmax(1.0, round(view_layout_to_surface(view, height)));
+	} else {
+		con->pending.content_width = view_fit_content(view, width);
+		con->pending.content_height = view_fit_content(view, height);
+	}
 }
 
 void view_set_activated(struct sway_view *view, bool activated) {
@@ -1473,9 +1476,6 @@ void view_remove_saved_buffer(struct sway_view *view) {
 	wlr_scene_node_set_enabled(&view->content_tree->node, true);
 }
 
-static void view_get_animation_sizes(struct sway_view *view,
-	const struct sway_container_state *state, double *wt, double *ht);
-
 struct sway_saved_buffer {
 	struct wlr_fbox box; // in view's surface coordinates
 	struct wlr_fbox src_box;
@@ -1804,30 +1804,17 @@ double view_surface_to_layout(struct sway_view *view, double length) {
 	return length / view_get_surface_units(view);
 }
 
-static void container_get_borders(const struct sway_container_state *state,
-		int *border_horiz, int *border_vert) {
-	if (state->border == B_NONE ||
-		state->fullscreen_mode != FULLSCREEN_NONE||
-		state->fullscreen_layout == FULLSCREEN_ENABLED) {
-		*border_horiz = *border_vert = 0;
-		return;
-	}
-	const int thickness = state->border_thickness;
-	*border_horiz = state->border_left * thickness
-		+ state->border_right * thickness;
-	*border_vert = state->border_bottom * thickness;
-	if (state->border == B_NORMAL) {
-		*border_vert += container_titlebar_height();
-	}
-	*border_vert += state->border_top * thickness;
+static void view_get_borders(struct sway_view *view, const struct sway_container_state *state,
+		double *border_horiz, double *border_vert) {
+	*border_horiz = state->width - view_content_to_layout(view, state->content_width);
+	*border_vert = state->height - view_content_to_layout(view, state->content_height);
 }
 
-// The view's content size while animated, with the borders in `state`
-static void view_get_animation_sizes(struct sway_view *view,
+void view_get_animation_sizes(struct sway_view *view,
 		const struct sway_container_state *state, double *wt, double *ht) {
 	struct sway_container *con = view->container;
-	int border_horiz, border_vert;
-	container_get_borders(state, &border_horiz, &border_vert);
+	double border_horiz, border_vert;
+	view_get_borders(view, state, &border_horiz, &border_vert);
 	if (con->animation.w.animating || con->animation.h.animating) {
 		*wt = fmax(con->animation.w.value - border_horiz, 0.0);
 		*ht = fmax(con->animation.h.value - border_vert, 0.0);
@@ -1839,23 +1826,27 @@ static void view_get_animation_sizes(struct sway_view *view,
 
 void view_get_animation_scales(struct sway_view *view,
 		double *wscale, double *hscale) {
-	if (view && view->container &&
-		animation_get_config()->style == ANIM_STYLE_SCALE) {
-		struct sway_container *con = view->container;
-		int border_horiz, border_vert;
-		container_get_borders(&con->pending, &border_horiz, &border_vert);
-		double w1 = con->animation.w.target - border_horiz;
-		double h1 = con->animation.h.target - border_vert;
-		double wt = con->animation.w.value - border_horiz;
-		double ht = con->animation.h.value - border_vert;
-		if (w1 > 0.0 && h1 > 0.0) {
-			*wscale = wt > 0.0 ? wt / w1 : 0.0;
-			*hscale = ht > 0.0 ? ht / h1 : 0.0;
-			return;
-		}
-	}
 	*wscale = 1.0;
 	*hscale = 1.0;
+	if (!view || !view->container) {
+		return;
+	}
+	struct sway_container *con = view->container;
+	const bool animating = con->animation.w.animating || con->animation.h.animating;
+	const double scale = layout_transform_container_scale(con, true);
+	if (animating ? animation_get_config()->style != ANIM_STYLE_SCALE : scale == 1.0) {
+		// The content has its size
+		return;
+	}
+	// The content is scaled anyway, so make it fill the inside of its borders
+	double wt, ht;
+	view_get_animation_sizes(view, &con->pending, &wt, &ht);
+	const double w1 = view_surface_to_layout(view, con->pending.content_width);
+	const double h1 = view_surface_to_layout(view, con->pending.content_height);
+	if (w1 > 0.0 && h1 > 0.0) {
+		*wscale = container_snap_length(con, scale * wt) / (scale * w1);
+		*hscale = container_snap_length(con, scale * ht) / (scale * h1);
+	}
 }
 
 static void clip_view(struct sway_view *view) {

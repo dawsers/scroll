@@ -288,6 +288,11 @@ void container_update_representation(struct sway_container *container);
  */
 size_t container_titlebar_height(void);
 
+/**
+ * output_snap_length() for the container's output.
+ */
+double container_snap_length(struct sway_container *con, double length);
+
 void floating_calculate_constraints(int *min_width, int *max_width,
 		int *min_height, int *max_height);
 

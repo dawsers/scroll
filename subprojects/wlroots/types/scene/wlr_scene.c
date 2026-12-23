@@ -846,6 +846,11 @@ static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output
 		wlr_output_transform_invert(output->transform), width, height);
 }
 
+static int pixel_round(double value) {
+	// Account for rouding with float scales
+	return floor(value + 0.5 + 2e-3);
+}
+
 static void scale_box(struct wlr_fbox *box, float scale) {
 	box->width *= scale;
 	box->height *= scale;
@@ -1943,19 +1948,22 @@ static void scene_node_get_buffer_box(struct wlr_scene_node *node, double x, dou
 	}
 	fbox.x -= data->logical.x;
 	fbox.y -= data->logical.y;
-	transform_output_box(&fbox, data);
-
-	box->x = floor(fbox.x + 0.5);
-	box->y = floor(fbox.y + 0.5);
+	scale_box(&fbox, data->scale);
 	if (node->type == WLR_SCENE_NODE_BUFFER) {
-		box->width = round(fbox.width);
-		box->height = round(fbox.height);
-	} else {
-		// Round the edges, not the size, so two nodes that share an edge on the
-		// layout share it on the output too
-		box->width = (int)floor(fbox.x + fbox.width + 0.5) - box->x;
-		box->height = (int)floor(fbox.y + fbox.height + 0.5) - box->y;
+		// The size of the buffer of a client. Round it before the transform,
+		// which may change the edge that sets the position.
+		fbox.width = pixel_round(fbox.width);
+		fbox.height = pixel_round(fbox.height);
 	}
+	wlr_fbox_transform(&fbox, &fbox, wlr_output_transform_invert(data->transform),
+		data->trans_width, data->trans_height);
+
+	// Round the edges, not the size, so two nodes that share an edge on the
+	// layout share it on the output too
+	box->x = pixel_round(fbox.x);
+	box->y = pixel_round(fbox.y);
+	box->width = pixel_round(fbox.x + fbox.width) - box->x;
+	box->height = pixel_round(fbox.y + fbox.height) - box->y;
 }
 
 void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buffer,
