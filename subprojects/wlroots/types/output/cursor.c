@@ -122,12 +122,16 @@ void wlr_output_add_software_cursors_to_render_pass(struct wlr_output *output,
 			continue;
 		}
 
+		enum wl_output_transform transform =
+			wlr_output_transform_invert(cursor->transform);
+		transform = wlr_output_transform_compose(transform, output->transform);
+
 		wlr_render_pass_add_texture(render_pass, &(struct wlr_render_texture_options) {
 			.texture = texture,
 			.src_box = cursor->src_box,
 			.dst_box = box,
 			.clip = &cursor_damage,
-			.transform = output->transform,
+			.transform = transform,
 		});
 
 		pixman_region32_fini(&cursor_damage);
