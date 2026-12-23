@@ -358,6 +358,7 @@ static void handle_wlr_tablet_pad_destroy(struct wl_listener *listener, void *da
 	wl_list_remove(&pad->events.button_feedback.listener_list);
 	wl_list_remove(&pad->events.strip_feedback.listener_list);
 	wl_list_remove(&pad->events.ring_feedback.listener_list);
+	free(pad->groups);
 	free(pad);
 }
 
