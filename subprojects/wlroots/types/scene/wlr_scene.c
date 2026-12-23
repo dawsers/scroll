@@ -850,10 +850,9 @@ struct render_data {
 	const pixman_region32_t *extra; // region beyond damage needed to blur nodes above
 };
 
-static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data,
-		bool round_up) {
+static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data) {
 	enum wl_output_transform transform = wlr_output_transform_invert(data->transform);
-	scale_region(region, data->scale, round_up);
+	scale_region(region, data->scale, false);
 	wlr_region_transform(region, region, transform, data->trans_width, data->trans_height);
 }
 
@@ -2821,7 +2820,15 @@ static void compute_buffer_clip(double src_position, double *src_size,
 static void scene_region_to_buffer(pixman_region32_t *region,
 		const struct render_data *data) {
 	pixman_region32_translate(region, -data->logical.x, -data->logical.y);
-	logical_to_buffer_coords(region, data, true);
+	scale_region(region, data->scale, true);
+	// The size of an output may not be a whole number of layout pixels, so
+	// there are nodes that won't be able to occlude the last row/column
+	// of the output. So make sure nothing does, and they are always empty
+	pixman_region32_intersect_rect(region, region, 0, 0,
+		pixel_round(data->logical.width * data->scale),
+		pixel_round(data->logical.height * data->scale));
+	wlr_region_transform(region, region, wlr_output_transform_invert(data->transform),
+		data->trans_width, data->trans_height);
 }
 
 /**
@@ -2887,7 +2894,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_init(&opaque);
 	scene_node_opaque_region(node, entry->x, entry->y, workspace, data->scale, NULL, &opaque);
 	pixman_region32_translate(&opaque, -data->logical.x, -data->logical.y);
-	logical_to_buffer_coords(&opaque, data, false);
+	logical_to_buffer_coords(&opaque, data);
 	pixman_region32_subtract(&opaque, &render_region, &opaque);
 
 	switch (node->type) {
