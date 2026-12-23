@@ -3550,8 +3550,13 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 	// black rect, we can ignore rendering everything under the rect, and
 	// unless fractional scale is used even the rect itself (to avoid running
 	// into issues regarding damage region expansion).
+	double width, height;
+	scene_node_get_size(node, &width, &height);
+	const bool whole_pixels = !data->fractional_scale &&
+		lx == floor(lx) && ly == floor(ly) &&
+		width == floor(width) && height == floor(height);
 	if (node->type == WLR_SCENE_NODE_RECT && data->calculate_visibility && !blur_reads &&
-			(!data->fractional_scale || data->render_list->size == 0)) {
+			whole_pixels) {
 		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
 		float *black = (float[4]){ 0.f, 0.f, 0.f, 1.f };
 
@@ -3562,7 +3567,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 
 	// Apply the same special-case to black opaque single-pixel buffers
 	if (node->type == WLR_SCENE_NODE_BUFFER && data->calculate_visibility && !blur_reads &&
-			(!data->fractional_scale || data->render_list->size == 0)) {
+			whole_pixels) {
 		struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
 
 		if (scene_buffer_is_black_opaque(scene_buffer)) {

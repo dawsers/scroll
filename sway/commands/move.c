@@ -687,6 +687,7 @@ static struct cmd_results *cmd_move_to_position(int argc, char **argv) {
 
 	if (container->pending.fullscreen_mode != FULLSCREEN_NONE) {
 		container_set_fullscreen(container, FULLSCREEN_NONE);
+		arrange_root();
 	}
 
 	if (!argc) {
