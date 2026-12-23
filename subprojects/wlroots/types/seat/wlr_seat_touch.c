@@ -448,7 +448,7 @@ void seat_client_create_touch(struct wlr_seat_client *seat_client,
 	wl_list_insert(&seat_client->touches, wl_resource_get_link(resource));
 
 	if ((seat_client->seat->capabilities & WL_SEAT_CAPABILITY_TOUCH) == 0) {
-		wl_resource_set_user_data(resource, NULL);
+		seat_client_destroy_touch(resource);
 	}
 }
 
