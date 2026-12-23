@@ -1290,7 +1290,7 @@ static bool scene_node_join_decoration(struct wlr_scene_node *node, double x, do
 		scene_node_get_buffer_box(node, x, y, NULL, &output, &content);
 		scene_node_get_buffer_box((struct wlr_scene_node *)&decoration->node,
 			data->decoration_x, data->decoration_y, NULL, &output, &frame);
-		const int border = fmax(1.0, round(decoration->border_width * output.scale));
+		const int border = fmax(1.0, pixel_round(decoration->border_width * output.scale));
 		const int title_bar = decoration->title_bar ?
 			pixel_round(decoration->title_bar_height * output.scale) : 0;
 		if (content.x != frame.x + (left ? border : 0) ||
@@ -2935,7 +2935,7 @@ static void scene_decoration_get_outer_radii(const struct wlr_scene_decoration *
 		double scale, float *top, float *bottom) {
 	double radius = round(decoration->border_radius * scale);
 	if (radius > 0.0 && decoration->border) {
-		radius += fmax(1.0, round(decoration->border_width * scale));
+		radius += fmax(1.0, pixel_round(decoration->border_width * scale));
 	}
 	*top = decoration->title_bar ?
 		round(decoration->title_bar_border_radius * scale) : radius;
@@ -3116,7 +3116,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.object = object,
 			.border = scene_decoration->border,
 			.border_radius = round(scene_decoration->border_radius * data->scale * scale),
-			.border_width = fmax(1.0, round(scene_decoration->border_width * data->scale * scale)),
+			.border_width = fmax(1.0, pixel_round(scene_decoration->border_width * data->scale * scale)),
 			.border_top_color = {
 				.r = scene_decoration->border_top_color[0],
 				.g = scene_decoration->border_top_color[1],
@@ -3142,7 +3142,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 				.a = scene_decoration->border_right_color[3],
 			},
 			.title_bar = scene_decoration->title_bar,
-			.title_bar_height = scene_decoration->title_bar_height * data->scale * scale,
+			.title_bar_height = pixel_round(scene_decoration->title_bar_height * data->scale * scale),
 			.title_bar_border_radius = round(scene_decoration->title_bar_border_radius * data->scale * scale),
 			.title_bar_color = {
 				.r = scene_decoration->title_bar_color[0],

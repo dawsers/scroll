@@ -80,7 +80,7 @@ void main() {
 		height = box.w;
 	}
     if (title_bar) {
-        title_height = floor(title_bar_height + 0.5);
+        title_height = title_bar_height;
         r0 = 0.0;
         if (rel.y < title_height) {
             // Here, account for radius
