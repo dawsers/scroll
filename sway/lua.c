@@ -2459,8 +2459,8 @@ static void execute_buffer(json_object *obj, const char *buf) {
 		json_object_object_add(obj, "success", json_object_new_boolean(true));
 		int nresults = lua_gettop(config->lua.state) - top + 1;
 		json_object *results = json_object_new_array();
-		for (int i = 1; i <= nresults; ++i) {
-			json_object_array_add(results, lua_value_to_json(config->lua.state, i));
+		for (int i = 0; i < nresults; ++i) {
+			json_object_array_add(results, lua_value_to_json(config->lua.state, top + i));
 		}
 		lua_settop(config->lua.state, top - 1);
 		json_object_object_add(obj, "results", results);

@@ -218,6 +218,19 @@ def test_lua_runtime_error_top_level(
     assert scroll_compositor.proc.poll() is None
 
 
+def test_lua_leaves_nothing_for_the_next_results(
+    scroll_compositor: ScrollInstance, tmp_path: Path
+) -> None:
+    script: Path = tmp_path / "previous.lua"
+    for code in ("error('previous')", "this is not valid", "return 'previous', 2"):
+        script.write_text(code)
+        scroll_compositor.cmd(f"lua {script}")
+        assert scroll_compositor.execute_lua("return 42") == 42
+        scroll_compositor.cmd(f'lua_eval previous "{code}"')
+        assert scroll_compositor.execute_lua("return 42") == 42
+        assert scroll_compositor.execute_lua("return 1, 2") == [1, 2]
+
+
 def test_jump_end_error(scroll_compositor: ScrollInstance) -> None:
     marker: str = "ERR_JUMP_END"
     with wayland_client(scroll_compositor, "Test Window"):

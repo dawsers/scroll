@@ -105,13 +105,12 @@ cleanup:
 
 	size_t old_context_container = config->lua.context_container;
 	config->lua.context_container = context_container_id();
+	const int top = lua_gettop(config->lua.state);
 
 	int err = luaL_loadfile(config->lua.state, expanded_path);
 	if (err != LUA_OK) {
-		struct cmd_results *res = cmd_results_new(CMD_FAILURE, "Error %d loading lua script %s", err, expanded_path);
-		free(expanded_path);
-		config->lua.context_container = old_context_container;
-		return res;
+		res = cmd_results_new(CMD_FAILURE, "Error %d loading lua script %s", err, expanded_path);
+		goto finish;
 	}
 
 	// Search if there is already a state for this script
@@ -142,6 +141,7 @@ cleanup:
 	res = cmd_results_new(CMD_SUCCESS, NULL);
 
 finish:
+	lua_settop(config->lua.state, top);
 	config->lua.context_container = old_context_container;
 	free(expanded_path);
 	return res;
@@ -155,6 +155,7 @@ struct cmd_results *cmd_lua_eval(int argc, char **argv) {
 
 	size_t old_context_container = config->lua.context_container;
 	config->lua.context_container = context_container_id();
+	const int top = lua_gettop(config->lua.state);
 
 	struct cmd_results *res = NULL;
 
@@ -197,6 +198,7 @@ struct cmd_results *cmd_lua_eval(int argc, char **argv) {
 	res = cmd_results_new(CMD_SUCCESS, NULL);
 
 cleanup:
+	lua_settop(config->lua.state, top);
 	config->lua.context_container = old_context_container;
 	return res;
 }
