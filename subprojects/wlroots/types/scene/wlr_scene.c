@@ -847,7 +847,6 @@ struct render_data {
 
 	struct wlr_render_pass *render_pass;
 	pixman_region32_t damage;
-	const pixman_region32_t *extra; // region beyond damage needed to blur nodes above
 };
 
 static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data) {
@@ -1219,11 +1218,10 @@ static void scene_node_apply_tiling_visibility(struct wlr_scene_node *node,
  *    around it. Damage grows through each blur node, from bottom to top
  *    (scene_output_grow_blur_damage()).
  * 2. Every node renders its damage region and whatever blur nodes above it
- *    need (scene_output_get_blur_extra()).
- * 3. Nodes covered by opaque nodes still need to render their unoccluded region
- *    instead of just the visible one, because some part of it may be needed
- *    by blurred nodes above them. They are kept in the render list where blur
- *    nodes may read them ("blur halo", see construct_render_list_iterator()).
+ *    need (scene_output_compute_render_regions()).
+ * 3. Nodes covered by opaque nodes still need to render what a blur node between
+ *    the two may read. Every entry of the render list knows the part of its node
+ *    blur nodes can see (see construct_render_list_iterator())
  * 4. Nodes rendering blur define a commit_region, which is the part of the
  *    rendering buffer that contains final results and will be saved. But they
  *    may use the rest of the buffer as scratch.
@@ -2264,10 +2262,11 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 			dist_x >= dist_y ? dist_x : dist_y);
 		pixman_region32_translate(&output_damage, dst_box.x, dst_box.y);
 
+		const bool blur_reads = scene_buffer->node.blur_outputs & (1ull << scene_output->index);
 		pixman_region32_t cull_region;
 		pixman_region32_init(&cull_region);
 		pixman_region32_copy(&cull_region, &scene_buffer->node.visible);
-		if (scene->blur_nodes > 0) {
+		if (blur_reads) {
 			// Rule 5 of blur. A blur node may read the occluded part of this one
 			scene_node_add_blur_hidden(&scene_buffer->node, scene_output,
 				&cull_region);
@@ -2278,8 +2277,7 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 		pixman_region32_fini(&cull_region);
 
 		output_to_buffer_coords(&output_damage, scene_output->output);
-		scene_output_damage_blur(scene_output, &output_damage,
-			scene_buffer->node.blur_outputs & (1ull << scene_output->index));
+		scene_output_damage_blur(scene_output, &output_damage, blur_reads);
 		pixman_region32_fini(&output_damage);
 	}
 
@@ -2802,7 +2800,21 @@ struct render_list_entry {
 	double x, y;
 	bool in_workspace;
 	struct wlr_scene_workspace_data workspace; // if in_workspace
+	// The part of the node that blur nodes above it see, visible or not, in
+	// layout coordinates (rule 3 of blur)
+	pixman_region32_t blur_seen;
+	// What the node renders in this frame, in buffer coordinates
+	pixman_region32_t render;
 };
+
+static void scene_output_clear_render_list(struct wlr_scene_output *scene_output) {
+	struct render_list_entry *entry;
+	wl_array_for_each(entry, &scene_output->render_list) {
+		pixman_region32_fini(&entry->blur_seen);
+		pixman_region32_fini(&entry->render);
+	}
+	scene_output->render_list.size = 0;
+}
 
 static float get_luminance_multiplier(const struct wlr_color_luminances *src_lum,
 		const struct wlr_color_luminances *dst_lum) {
@@ -2834,30 +2846,6 @@ static void scene_region_to_buffer(pixman_region32_t *region,
 		data->trans_width, data->trans_height);
 }
 
-/**
- * Compute the region to render by an entry of the render list, in buffer
- * coordinates. It consists of its visible part, and what the blur nodes above
- * it need, visible or not.
- */
-static void scene_entry_render_region(struct render_list_entry *entry,
-		const struct render_data *data, pixman_region32_t *region) {
-	struct wlr_scene_node *node = entry->node;
-
-	pixman_region32_copy(region, &node->visible);
-	scene_region_to_buffer(region, data);
-	pixman_region32_intersect(region, region, &data->damage);
-
-	if (data->extra != NULL && pixman_region32_not_empty(data->extra)) {
-		pixman_region32_t box;
-		pixman_region32_init(&box);
-		pixman_region32_copy(&box, &node->unoccluded);
-		scene_region_to_buffer(&box, data);
-		pixman_region32_intersect(&box, &box, data->extra);
-		pixman_region32_union(region, region, &box);
-		pixman_region32_fini(&box);
-	}
-}
-
 static int scene_blur_distance(const struct render_list_entry *entry,
 		const struct render_data *data) {
 	struct wlr_scene_blur *blur = scene_blur_from_node(entry->node);
@@ -2882,11 +2870,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	const struct wlr_scene_workspace_data *workspace = entry->in_workspace ? &entry->workspace : NULL;
 	double scale = workspace ? workspace->scale : 1.0;
 
-	pixman_region32_t render_region;
-	pixman_region32_init(&render_region);
-	scene_entry_render_region(entry, data, &render_region);
-	if (pixman_region32_empty(&render_region)) {
-		pixman_region32_fini(&render_region);
+	const pixman_region32_t *render_region = &entry->render;
+	if (pixman_region32_empty(render_region)) {
 		return;
 	}
 
@@ -2898,7 +2883,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	scene_node_opaque_region(node, entry->x, entry->y, workspace, data->scale, NULL, &opaque);
 	pixman_region32_translate(&opaque, -data->logical.x, -data->logical.y);
 	logical_to_buffer_coords(&opaque, data);
-	pixman_region32_subtract(&opaque, &render_region, &opaque);
+	pixman_region32_subtract(&opaque, render_region, &opaque);
 
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:
@@ -2915,7 +2900,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 				.b = scene_rect->color[2],
 				.a = scene_rect->color[3],
 			},
-			.clip = &render_region,
+			.clip = render_region,
 		});
 		break;
 	case WLR_SCENE_NODE_BUFFER:;
@@ -2932,7 +2917,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 					.a = (float)scene_buffer->single_pixel_buffer_color[3] /
 						(float)UINT32_MAX * scene_buffer->opacity,
 				},
-				.clip = &render_region,
+				.clip = render_region,
 			});
 			break;
 		}
@@ -2940,7 +2925,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		struct wlr_texture *texture = scene_buffer_get_texture(scene_buffer,
 			data->output->output->renderer);
 		if (texture == NULL) {
-			scene_output_damage(data->output, &render_region);
+			scene_output_damage(data->output, render_region);
 			break;
 		}
 
@@ -3000,7 +2985,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.src_box = src_box,
 			.dst_box = dst_box,
 			.transform = transform,
-			.clip = &render_region,
+			.clip = render_region,
 			.alpha = &scene_buffer->opacity,
 			.filter_mode = scale < 1.0 ? WLR_SCALE_FILTER_BILINEAR : scene_buffer->filter_mode,
 			.blend_mode = !data->output->scene->calculate_visibility ||
@@ -3040,7 +3025,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_decoration(data->render_pass, &(struct wlr_render_decoration_options){
 			.box = dst_box,
-			.clip = &render_region,
+			.clip = render_region,
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
 			.flip_y = flip_y,
@@ -3102,7 +3087,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_shadow(data->render_pass, &(struct wlr_render_shadow_options){
 			.box = dst_box,
-			.clip = &render_region,
+			.clip = render_region,
 			.object = object,
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
@@ -3131,7 +3116,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 		query_transform(data->transform, &swap_xy, &flip_x, &flip_y);
 		wlr_render_pass_add_blur(data->render_pass, &(struct wlr_render_blur_options){
 			.box = dst_box,
-			.clip = &render_region,
+			.clip = render_region,
 			.swap_xy = swap_xy,
 			.flip_x = flip_x,
 			.flip_y = flip_y,
@@ -3147,7 +3132,6 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	}
 
 	pixman_region32_fini(&opaque);
-	pixman_region32_fini(&render_region);
 }
 
 static void scene_handle_linux_dmabuf_v1_destroy(struct wl_listener *listener,
@@ -3441,6 +3425,7 @@ void wlr_scene_output_destroy(struct wlr_scene_output *scene_output) {
 	wlr_color_transform_unref(scene_output->prev_gamma_lut_color_transform);
 	wlr_color_transform_unref(scene_output->prev_supplied_color_transform);
 	wlr_color_transform_unref(scene_output->combined_color_transform);
+	scene_output_clear_render_list(scene_output);
 	wl_array_release(&scene_output->render_list);
 	free(scene_output);
 }
@@ -3520,8 +3505,9 @@ struct render_list_constructor_data {
 	bool fractional_scale;
 	// Whether the renderer can blur. If not, blur nodes are left out.
 	bool blur;
-	// The blur halo being built (in layout coordinates) or NULL
-	pixman_region32_t *blur_halo;
+	// The part of the blur halo unoccluded by opaque nodes in the list covers.
+	// This is what blur nodes see of the next nodes
+	pixman_region32_t blur_seen;
 	struct wlr_scene_output *scene_output;
 	// Number of blur nodes in the list
 	int blur_len;
@@ -3549,8 +3535,7 @@ static void render_list_grow_blur_halo(struct render_list_constructor_data *data
 
 	pixman_region32_t drawn;
 	pixman_region32_init(&drawn);
-	pixman_region32_intersect(&drawn, &node->unoccluded, data->blur_halo);
-	pixman_region32_union(&drawn, &drawn, &node->visible);
+	pixman_region32_union(&drawn, &entry->blur_seen, &node->visible);
 	pixman_region32_intersect_rect(&drawn, &drawn, output_box.x, output_box.y,
 		output_box.width, output_box.height);
 
@@ -3562,7 +3547,8 @@ static void render_list_grow_blur_halo(struct render_list_constructor_data *data
 	wlr_region_expand(&drawn, &drawn, distance);
 	pixman_region32_intersect_rect(&drawn, &drawn, output_box.x, output_box.y,
 		output_box.width, output_box.height);
-	pixman_region32_union(data->blur_halo, data->blur_halo, &drawn);
+	pixman_region32_union(&scene_output->blur_halo, &scene_output->blur_halo, &drawn);
+	pixman_region32_union(&data->blur_seen, &data->blur_seen, &drawn);
 	pixman_region32_fini(&drawn);
 }
 
@@ -3579,13 +3565,12 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 	}
 
 	// Rule 3 of blur. A blur node above this one (the list goes from top to
-	// bottom) may read it, even occluded parts
-	bool blur_reads = false;
-	if (data->blur_halo != NULL && pixman_region32_not_empty(data->blur_halo) &&
-			pixman_region32_not_empty(&node->unoccluded)) {
-		blur_reads = pixman_region32_contains_rectangle(data->blur_halo,
-			pixman_region32_extents(&node->unoccluded)) != PIXMAN_REGION_OUT;
-	}
+	// bottom) may read it, even the parts occluded by what is above
+	pixman_region32_t seen;
+	pixman_region32_init(&seen);
+	pixman_region32_intersect(&seen, &node->unoccluded, &data->blur_seen);
+	const bool blur_reads = pixman_region32_not_empty(&seen);
+	pixman_region32_fini(&seen);
 	const uint64_t output_mask = 1ull << data->scene_output->index;
 	if (blur_reads) {
 		node->blur_outputs |= output_mask;
@@ -3649,12 +3634,22 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 	if (inherited->workspace) {
 		entry->workspace = *inherited->workspace;
 	}
+	pixman_region32_init(&entry->render);
+	pixman_region32_init(&entry->blur_seen);
+	pixman_region32_intersect(&entry->blur_seen, &node->unoccluded, &data->blur_seen);
 
 	if (node->type == WLR_SCENE_NODE_BLUR) {
 		data->blur_len++;
-		if (data->blur_halo != NULL) {
-			render_list_grow_blur_halo(data, entry);
-		}
+		render_list_grow_blur_halo(data, entry);
+	} else if (blur_reads && data->calculate_visibility) {
+		// They don't see what is under the opaque part of this node
+		pixman_region32_t opaque;
+		pixman_region32_init(&opaque);
+		scene_node_opaque_region(node, lx, ly, inherited->workspace,
+			data->scene_output->output->scale, NULL, &opaque);
+		pixman_region32_intersect(&opaque, &opaque, &node->unoccluded);
+		pixman_region32_subtract(&data->blur_seen, &data->blur_seen, &opaque);
+		pixman_region32_fini(&opaque);
 	}
 
 	return false;
@@ -4038,8 +4033,7 @@ static void scene_output_grow_blur_damage(struct wlr_scene_output *scene_output,
 
 		pixman_region32_t drawn;
 		pixman_region32_init(&drawn);
-		pixman_region32_copy(&drawn, &entry->node->visible);
-		scene_node_add_blur_hidden(entry->node, scene_output, &drawn);
+		pixman_region32_union(&drawn, &entry->node->visible, &entry->blur_seen);
 		scene_region_to_buffer(&drawn, data);
 
 		pixman_region32_t changed;
@@ -4065,52 +4059,38 @@ static void scene_output_grow_blur_damage(struct wlr_scene_output *scene_output,
 }
 
 /**
- * Rules 2 and 3 of blur. A node renders what the blur nodes above it need,
- * occluded or not.
+ * Rules 2 and 3 of blur. A node renders its visible part inside the damage, and
+ * what the blur nodes above it need of what they see, visible or not.
  *
  * A blur node, while rendering, needs to read a region grown by the blur
  * distance, and at the same time, what it renders depends on the needs of
  * blur nodes above it. So we compute from top to bottom.
  *
- * Returns one region (in buffer coordinates) per blur node of the render
- * list, in the order of the list. Entry k is everything that blur nodes
- * from the top down to k read.
+ * `extra` returns everything the blur nodes read, in buffer coordinates.
  */
-static pixman_region32_t *scene_output_get_blur_extra(struct render_list_entry *list,
-		int list_len, int blur_len, struct render_data *data, int width, int height) {
-	pixman_region32_t *extra = calloc(blur_len, sizeof(*extra));
-	if (extra == NULL) {
-		wlr_log_errno(WLR_ERROR, "Allocation failed");
-		return NULL;
-	}
-
-	int k = 0;
+static void scene_output_compute_render_regions(struct render_list_entry *list,
+		int list_len, const struct render_data *data, int width, int height,
+		pixman_region32_t *extra) {
+	pixman_region32_t region;
+	pixman_region32_init(&region);
 	for (int i = 0; i < list_len; i++) {
 		struct render_list_entry *entry = &list[i];
-		if (entry->node->type != WLR_SCENE_NODE_BLUR) {
-			continue;
-		}
-		assert(k < blur_len);
+		pixman_region32_copy(&entry->render, &entry->node->visible);
+		scene_region_to_buffer(&entry->render, data);
+		pixman_region32_intersect(&entry->render, &entry->render, &data->damage);
 
-		// Render region for this node, considering the needs of the ones above
-		data->extra = k > 0 ? &extra[k - 1] : NULL;
-		pixman_region32_t region;
-		pixman_region32_init(&region);
-		scene_entry_render_region(entry, data, &region);
+		pixman_region32_copy(&region, &entry->blur_seen);
+		scene_region_to_buffer(&region, data);
+		pixman_region32_intersect(&region, &region, extra);
+		pixman_region32_union(&entry->render, &entry->render, &region);
 
-		pixman_region32_init(&extra[k]);
-		wlr_region_expand(&extra[k], &region, scene_blur_distance(entry, data));
-		pixman_region32_intersect_rect(&extra[k], &extra[k], 0, 0, width, height);
-		if (k > 0) {
-			pixman_region32_union(&extra[k], &extra[k], &extra[k - 1]);
+		if (entry->node->type == WLR_SCENE_NODE_BLUR) {
+			wlr_region_expand(&region, &entry->render, scene_blur_distance(entry, data));
+			pixman_region32_intersect_rect(&region, &region, 0, 0, width, height);
+			pixman_region32_union(extra, extra, &region);
 		}
-		pixman_region32_fini(&region);
-		k++;
 	}
-	assert(k == blur_len);
-
-	data->extra = NULL;
-	return extra;
+	pixman_region32_fini(&region);
 }
 
 bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
@@ -4195,13 +4175,13 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 
 	// The blur halo is built along with the list (rule 3)
 	pixman_region32_clear(&scene_output->blur_halo);
-	if (list_con.blur && scene_output->scene->blur_nodes > 0) {
-		list_con.blur_halo = &scene_output->blur_halo;
-	}
+	pixman_region32_init(&list_con.blur_seen);
 
-	list_con.render_list->size = 0;
+	scene_output_clear_render_list(scene_output);
 	scene_nodes_in_box(&scene_output->scene->tree.node, &list_con.box,
 		construct_render_list_iterator, &list_con);
+	pixman_region32_fini(&list_con.blur_seen);
+	array_realloc(list_con.render_list, list_con.render_list->size);
 	array_realloc(list_con.render_list, list_con.render_list->size);
 
 	struct render_list_entry *list_data = list_con.render_list->data;
@@ -4402,18 +4382,13 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		}
 	}
 
-	pixman_region32_t *blur_extra = NULL;
-	int blur_index = list_con.blur_len;
-	if (blur) {
-		// Rule 2 of blur
-		blur_extra = scene_output_get_blur_extra(list_data, list_len, blur_index,
-			&render_data, buffer->width, buffer->height);
-	}
-	if (blur_extra != NULL) {
-		// The background also needs to render what blur nodes need
-		render_data.extra = &blur_extra[blur_index - 1];
-		pixman_region32_union(&background, &background, render_data.extra);
-	}
+	pixman_region32_t blur_extra;
+	pixman_region32_init(&blur_extra);
+	scene_output_compute_render_regions(list_data, list_len, &render_data,
+		buffer->width, buffer->height, &blur_extra);
+	// The background also needs to render what blur nodes need
+	pixman_region32_union(&background, &background, &blur_extra);
+	pixman_region32_fini(&blur_extra);
 
 	wlr_render_pass_add_rect(render_pass, &(struct wlr_render_rect_options){
 		.box = { .width = buffer->width, .height = buffer->height },
@@ -4424,11 +4399,6 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 
 	for (int i = list_len - 1; i >= 0; i--) {
 		struct render_list_entry *entry = &list_data[i];
-		if (blur_extra != NULL && entry->node->type == WLR_SCENE_NODE_BLUR) {
-			// What the blur nodes above this one need
-			blur_index--;
-			render_data.extra = blur_index > 0 ? &blur_extra[blur_index - 1] : NULL;
-		}
 		scene_entry_render(entry, &render_data);
 
 		if (entry->node->type == WLR_SCENE_NODE_BUFFER) {
@@ -4463,14 +4433,6 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 				.clip = &damage->region,
 			});
 		}
-	}
-
-	if (blur_extra != NULL) {
-		render_data.extra = NULL;
-		for (int i = 0; i < list_con.blur_len; i++) {
-			pixman_region32_fini(&blur_extra[i]);
-		}
-		free(blur_extra);
 	}
 
 	wlr_output_add_software_cursors_to_render_pass(output, render_pass, &render_data.damage);
