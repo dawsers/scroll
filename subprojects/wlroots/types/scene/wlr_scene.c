@@ -2134,6 +2134,9 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 	// buffer region will be different from what the new buffer would
 	// produce we need to update the node.
 	bool update = mapped != prev_mapped;
+	if (buffer != NULL && scene_buffer->buffer_is_opaque != wlr_buffer_is_opaque(buffer)) {
+		update = true;
+	}
 	if (buffer != NULL && scene_buffer->dst_width == 0 && scene_buffer->dst_height == 0) {
 		update = update || scene_buffer->buffer_width != buffer->width ||
 			scene_buffer->buffer_height != buffer->height;
