@@ -921,7 +921,8 @@ static void scene_output_damage_whole(struct wlr_scene_output *scene_output) {
 	pixman_region32_fini(&damage);
 }
 
-static void scene_damage_outputs(struct wlr_scene *scene, const pixman_region32_t *damage) {
+static void scene_damage_outputs(struct wlr_scene *scene, const pixman_region32_t *damage,
+		bool blur_reads) {
 	if (pixman_region32_empty(damage)) {
 		return;
 	}
@@ -935,7 +936,7 @@ static void scene_damage_outputs(struct wlr_scene *scene, const pixman_region32_
 			-scene_output->x, -scene_output->y);
 		scale_region(&output_damage, scene_output->output->scale, true);
 		output_to_buffer_coords(&output_damage, scene_output->output);
-		scene_output_damage(scene_output, &output_damage);
+		scene_output_damage_blur(scene_output, &output_damage, blur_reads);
 		pixman_region32_fini(&output_damage);
 	}
 }
@@ -1591,6 +1592,41 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
 #endif
 }
 
+static bool scene_node_has_blur(const struct wlr_scene_node *node) {
+	if (!node->enabled) {
+		return false;
+	}
+	if (node->type != WLR_SCENE_NODE_TREE) {
+		return node->type == WLR_SCENE_NODE_BLUR;
+	}
+	const struct wlr_scene_tree *tree = wl_container_of(node, tree, node);
+	const struct wlr_scene_node *child;
+	wl_list_for_each(child, &tree->children, link) {
+		if (scene_node_has_blur(child)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Returns whether there is a blur node above `node` in stacking order. If
+// there is none, no blur node reads from `node` (rule 1 of blur)
+static bool scene_node_below_blur(struct wlr_scene_node *node) {
+	if (scene_node_get_root(node)->blur_nodes == 0) {
+		return false;
+	}
+	for (; node->parent != NULL; node = &node->parent->node) {
+		for (struct wl_list *link = node->link.next; link != &node->parent->children;
+				link = link->next) {
+			const struct wlr_scene_node *above = wl_container_of(link, above, link);
+			if (scene_node_has_blur(above)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 /**
  * Updates the nodes visibility, xwayland restacking, send leave/enter events
  * and damages the screen. The damage region is used to not only damage the
@@ -1604,9 +1640,11 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
  * scenarios like updating the color or whatever. However, it's not what we want
  * when disabling the node. Note that reparenting the node could lead to the node
  * being reparented to a disabled super tree.
+ *
+ * `blur_reads` tells if a blur node may read from `node`
  */
-static void scene_node_update(struct wlr_scene_node *node,
-		pixman_region32_t *damage) {
+static void scene_node_update_blur(struct wlr_scene_node *node,
+		pixman_region32_t *damage, bool blur_reads) {
 	struct wlr_scene *scene = scene_node_get_root(node);
 
 	double x, y;
@@ -1618,7 +1656,7 @@ static void scene_node_update(struct wlr_scene_node *node,
 			scene_node_cleanup_when_disabled(node, scene->restack_xwayland_surfaces, &scene->outputs);
 
 			scene_update_region(scene, damage);
-			scene_damage_outputs(scene, damage);
+			scene_damage_outputs(scene, damage, blur_reads);
 			pixman_region32_fini(damage);
 		}
 
@@ -1641,8 +1679,13 @@ static void scene_node_update(struct wlr_scene_node *node,
 	pixman_region32_fini(&update_region);
 
 	scene_node_visibility(node, damage);
-	scene_damage_outputs(scene, damage);
+	scene_damage_outputs(scene, damage, blur_reads);
 	pixman_region32_fini(damage);
+}
+
+static void scene_node_update(struct wlr_scene_node *node,
+		pixman_region32_t *damage) {
+	scene_node_update_blur(node, damage, scene_node_below_blur(node));
 }
 
 static void scene_node_update_info(struct wlr_scene_node *node,
@@ -2525,7 +2568,8 @@ void wlr_scene_node_place_above(struct wlr_scene_node *node,
 
 	wl_list_remove(&node->link);
 	wl_list_insert(&sibling->link, &node->link);
-	scene_node_update(node, NULL);
+	// It may have been below a blur node before
+	scene_node_update_blur(node, NULL, true);
 }
 
 void wlr_scene_node_place_below(struct wlr_scene_node *node,
@@ -2539,7 +2583,7 @@ void wlr_scene_node_place_below(struct wlr_scene_node *node,
 
 	wl_list_remove(&node->link);
 	wl_list_insert(sibling->link.prev, &node->link);
-	scene_node_update(node, NULL);
+	scene_node_update_blur(node, NULL, true);
 }
 
 void wlr_scene_node_raise_to_top(struct wlr_scene_node *node) {
@@ -2588,7 +2632,7 @@ void wlr_scene_node_reparent(struct wlr_scene_node *node,
 	wl_list_insert(new_parent->children.prev, &node->link);
 
 	scene_node_invalidate_bounding_box(node);
-	scene_node_update(node, &visible);
+	scene_node_update_blur(node, &visible, true);
 }
 
 static bool scene_node_coords(struct wlr_scene_node *node,
@@ -4007,10 +4051,10 @@ cleanup_transforms:
  * added. The result goes into the damage ring like any other damage, because
  * every buffer of the swapchain has to repaint it.
  *
- * A client that updates its buffer only gets here if a blur node read it in the
- * last frame (wlr_scene_node.blur_outputs). For anything else we don't know if
- * what changed was below the blur node or above it, so the damage needs to grow
- * either way.
+ * Damage only gets here if a blur node may read what changed because there is
+ * one above in the stacking order (scene_node_below_blur()) or, when a client
+ * updates its buffer, one that read it in the last frame
+ * (wlr_scene_node.blur_outputs).
  */
 static void scene_output_grow_blur_damage(struct wlr_scene_output *scene_output,
 		struct render_list_entry *list, int list_len, const struct render_data *data,
