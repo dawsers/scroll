@@ -455,8 +455,7 @@ double output_snap_length(struct sway_output *output, double length) {
 		return 0.0;
 	}
 	const double scale = output ? output->wlr_output->scale : 1.0;
-	// The same rounding as pixel_round() in wlr_scene.c
-	return fmax(1.0, floor(length * scale + 0.5 + 2e-3)) / scale;
+	return fmax(1.0 / scale, wlr_scene_snap_length(length, scale));
 }
 
 static void handle_destroy_non_desktop(struct wl_listener *listener, void *data) {

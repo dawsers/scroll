@@ -869,6 +869,10 @@ static int pixel_round(double value) {
 	return floor(value + 0.5 + PIXEL_MARGIN);
 }
 
+double wlr_scene_snap_length(double length, double scale) {
+	return pixel_round(length * scale) / scale;
+}
+
 static void scale_box(struct wlr_fbox *box, float scale) {
 	box->width *= scale;
 	box->height *= scale;

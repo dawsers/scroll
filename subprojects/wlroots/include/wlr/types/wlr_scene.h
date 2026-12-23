@@ -746,6 +746,12 @@ void wlr_scene_blur_set_alpha(struct wlr_scene_blur *blur, float alpha);
 void wlr_scene_blur_set_params(struct wlr_scene_blur *blur, int passes, float size);
 
 /**
+ * Get the closest length to `length` that is a whole number of pixels on an
+ * output with this scale, rounding like the scene does when it renders.
+ */
+double wlr_scene_snap_length(double length, double scale);
+
+/**
  * Add a node displaying a buffer to the scene-graph.
  *
  * If the buffer is NULL, this node will not be displayed.
