@@ -287,6 +287,19 @@ static void scene_surface_get_sizes(struct wlr_scene_surface *scene_surface, str
 	}
 }
 
+// Scales the opaque region of a surface to its destination size
+static void scale_opaque_region(pixman_region32_t *opaque, int width, int height,
+		double dst_width, double dst_height) {
+	const bool full = pixman_region32_contains_rectangle(opaque,
+		&(pixman_box32_t){ 0, 0, width, height }) == PIXMAN_REGION_IN;
+	scene_region_scale_inner(opaque, dst_width / width, dst_height / height);
+	if (full) {
+		// Everything is opaque, also the last pixel if the size has a fraction.
+		// scene_node_opaque_region() decides whether that pixel is covered.
+		pixman_region32_union_rect(opaque, opaque, 0, 0, ceil(dst_width), ceil(dst_height));
+	}
+}
+
 void wlr_scene_surface_resize(struct wlr_scene_surface *scene_surface,
 		double total_scale, double anim_wscale, double anim_hscale,
 		float radius_top, float radius_bottom) {
@@ -306,7 +319,7 @@ void wlr_scene_surface_resize(struct wlr_scene_surface *scene_surface,
 	// Compute a dst that can perfectly fit an aligned buffer in logical space
 	double dst_width = width * view_data.total_scale * view_data.wscale;
 	double dst_height = height * view_data.total_scale * view_data.hscale;
-	scene_region_scale_inner(&opaque, dst_width / width, dst_height / height);
+	scale_opaque_region(&opaque, width, height, dst_width, dst_height);
 	wlr_scene_buffer_set_opaque_region(scene_buffer, &opaque);
 	wlr_scene_buffer_set_source_box(scene_buffer, &src_box);
 	wlr_scene_buffer_set_dest_size(scene_buffer, fmax(1.0, dst_width),
@@ -367,7 +380,7 @@ static void surface_reconfigure(struct wlr_scene_surface *scene_surface) {
 	// Compute a dst that can perfectly fit an aligned buffer in logical space
 	double dst_width = width * view_data.total_scale * view_data.wscale;
 	double dst_height = height * view_data.total_scale * view_data.hscale;
-	scene_region_scale_inner(&opaque, dst_width / width, dst_height / height);
+	scale_opaque_region(&opaque, width, height, dst_width, dst_height);
 	wlr_scene_buffer_set_opaque_region(scene_buffer, &opaque);
 	wlr_scene_buffer_set_source_box(scene_buffer, &src_box);
 	wlr_scene_buffer_set_dest_size(scene_buffer, fmax(1.0, dst_width),
