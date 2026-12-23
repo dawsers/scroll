@@ -204,6 +204,12 @@ static bool output_commit(struct wlr_output *output, const struct wlr_output_sta
 
 	pixman_region32_fini(&full_damage);
 
+	struct wlr_output_event_present present_event = {
+		.commit_seq = output->commit_seq + 1,
+		.presented = true,
+	};
+	output_defer_present(output, present_event);
+
 	return true;
 }
 
