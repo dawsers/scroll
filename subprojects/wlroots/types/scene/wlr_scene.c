@@ -712,6 +712,39 @@ static bool scene_buffer_is_opaque(const struct wlr_scene_buffer *scene_buffer,
 			&(pixman_box32_t){ 0, 0, ceil(width), ceil(height) }) == PIXMAN_REGION_IN;
 }
 
+// When a buffer is enlarged, a bilinear filter will mix pixels from its opaque
+// and translucent parts, up to half a pixel of the buffer away.
+// Remove translucent pixels from the opaque region
+static void scene_buffer_subtract_filtered(struct wlr_scene_buffer *scene_buffer,
+		double width, double height, pixman_region32_t *opaque) {
+	double src_width = scene_buffer->src_box.width, src_height = scene_buffer->src_box.height;
+	if (wlr_fbox_empty(&scene_buffer->src_box)) {
+		src_width = scene_buffer->buffer_width;
+		src_height = scene_buffer->buffer_height;
+	}
+	if (scene_buffer->transform & WL_OUTPUT_TRANSFORM_90) {
+		const double tmp = src_width;
+		src_width = src_height;
+		src_height = tmp;
+	}
+	float scale = 1.0f;
+	struct wlr_scene_output *scene_output;
+	wl_list_for_each(scene_output, &scene_node_get_root(&scene_buffer->node)->outputs, link) {
+		scale = fmaxf(scale, scene_output->output->scale);
+	}
+	if (src_width <= 0.0 || src_height <= 0.0 ||
+			(width * scale < src_width + 1.0 && height * scale < src_height + 1.0)) {
+		return;
+	}
+	pixman_region32_t translucent;
+	pixman_region32_init_rect(&translucent, 0, 0, ceil(width), ceil(height));
+	pixman_region32_subtract(&translucent, &translucent, opaque);
+	wlr_region_expand(&translucent, &translucent,
+		ceil(0.5 * fmax(width / src_width, height / src_height)));
+	pixman_region32_subtract(opaque, opaque, &translucent);
+	pixman_region32_fini(&translucent);
+}
+
 // `joined` is the box of a node rounded to pixels that are opaque if the node
 // is, or NULL to use the pixels that are completely inside the node
 static void scene_node_opaque_region(struct wlr_scene_node *node, double x, double y,
@@ -767,6 +800,7 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 			pixman_region32_init_rect(opaque, joined->x, joined->y, joined->width, joined->height);
 		} else if (!scene_buffer->buffer_is_opaque) {
 			pixman_region32_copy(opaque, &scene_buffer->opaque_region);
+			scene_buffer_subtract_filtered(scene_buffer, layout_width, layout_height, opaque);
 			if (workspace) {
 				scene_region_scale_inner(opaque, width / layout_width, height / layout_height);
 			}
