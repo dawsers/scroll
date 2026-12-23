@@ -45,6 +45,9 @@ static uint32_t parse_resize_axis(const char *axis) {
 static struct cmd_results *resize_adjust_floating(uint32_t axis,
 		struct movement_amount *amount) {
 	struct sway_container *con = container_get_active_container(config->handler_context.container);
+	if (con->pending.fullscreen_mode != FULLSCREEN_NONE) {
+		return cmd_results_new(CMD_FAILURE, "Cannot resize a floating container in full screen");
+	}
 	int grow_width = 0, grow_height = 0;
 
 	if (axis & AXIS_HORIZONTAL) {
@@ -254,6 +257,9 @@ static struct cmd_results *resize_set_tiled(struct sway_container *container,
  */
 static struct cmd_results *resize_set_floating(struct sway_container *con,
 		struct movement_amount *width, struct movement_amount *height) {
+	if (con->pending.fullscreen_mode != FULLSCREEN_NONE) {
+		return cmd_results_new(CMD_FAILURE, "Cannot resize a floating container in full screen");
+	}
 	int min_width, max_width, min_height, max_height, grow_width = 0, grow_height = 0;
 	floating_calculate_constraints(&min_width, &max_width,
 			&min_height, &max_height);

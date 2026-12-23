@@ -59,6 +59,9 @@ static struct cmd_results *cycle_size_floating(enum sway_layout_axis axis, int i
 	if (container_is_scratchpad_hidden_or_child(current)) {
 		return cmd_results_new(CMD_FAILURE, "Cannot cycle_size a hidden scratchpad container");
 	}
+	if (current->pending.fullscreen_mode != FULLSCREEN_NONE) {
+		return cmd_results_new(CMD_FAILURE, "Cannot cycle_size a floating container in full screen");
+	}
 
 	int min_width, max_width, min_height, max_height;
 	floating_calculate_constraints(&min_width, &max_width,
