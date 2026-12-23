@@ -603,12 +603,10 @@ static double compute_active_offset(struct sway_workspace *workspace,
 			struct sway_container *con = children->items[i];
             lwidth += con->pending.width + 2 * gaps;
         }
-		lwidth = round(lwidth);
         for (int i = active_idx; i < children->length; ++i) {
 			struct sway_container *con = children->items[i];
             rwidth += con->pending.width + 2 * gaps;
         }
-		rwidth = round(rwidth);
         double twidth = lwidth + rwidth;
         if (twidth <= vp->width + 1) {
 			if (config->center_horizontal_if_fits) {
@@ -627,12 +625,10 @@ static double compute_active_offset(struct sway_workspace *workspace,
 			struct sway_container *con = children->items[i];
             lheight += con->pending.height + 2 * gaps;
         }
-		lheight = round(lheight);
         for (int i = active_idx; i < children->length; ++i) {
 			struct sway_container *con = children->items[i];
             rheight += con->pending.height + 2 * gaps;
         }
-		rheight = round(rheight);
         double theight = lheight + rheight;
         if (theight <= vp->height + 1) {
 			if (config->center_vertical_if_fits) {
@@ -722,6 +718,55 @@ static double scroll_target_position(struct sway_workspace *workspace,
 	return fmin(fmax(position, first), last);
 }
 
+static double container_missing_length(struct sway_workspace *workspace,
+		struct sway_container *con, bool horizontal, int gaps) {
+	const double missing = horizontal ?
+		con->width_fraction * workspace->width - 2 * gaps - con->pending.width :
+		con->height_fraction * workspace->height - 2 * gaps - con->pending.height;
+	// Containers in full screen or with a toggled size don't use their fractions
+	return 1.0 + (missing > 0.0 && missing < 8.0 ? missing : 0.0);
+}
+
+// The containers inside the viewport may not fill it completely, even if their
+// fractions do. This is because we resize the container to match a content size
+// that maps exactly from layer coordinates to output pixels to avoid blur.
+// Returns the missing length the active container is at `offset`
+static double viewport_missing_length(struct sway_workspace *workspace,
+		double start, double length, bool horizontal, list_t *children,
+		int active_idx, double offset, int gaps) {
+	double missing = 0.0;
+	double beg = offset - gaps;
+	for (int i = active_idx; i < children->length; ++i) {
+		struct sway_container *con = children->items[i];
+		const double end = beg + 2 * gaps +
+			(horizontal ? con->pending.width : con->pending.height);
+		if (beg < start - 1.0 || end > start + length + 1.0) {
+			break;
+		}
+		missing += container_missing_length(workspace, con, horizontal, gaps);
+		beg = end;
+	}
+	double end = offset - gaps;
+	for (int i = active_idx - 1; i >= 0; --i) {
+		struct sway_container *con = children->items[i];
+		beg = end - 2 * gaps -
+			(horizontal ? con->pending.width : con->pending.height);
+		if (beg < start - 1.0 || end > start + length + 1.0) {
+			break;
+		}
+		missing += container_missing_length(workspace, con, horizontal, gaps);
+		end = beg;
+	}
+	return missing;
+}
+
+// The container after the ones that fill the viewport should be outside
+// Returns an extra gap to keep it outside. `inside` is the length that would
+// be in the viewport otherwise
+static double viewport_edge_gap(double inside, double missing) {
+	return inside > 0.0 && inside <= missing ? inside : 0.0;
+}
+
 static void arrange_children_positions(struct sway_workspace *workspace,
 		enum sway_container_layout layout, list_t *children,
 		struct sway_container *active, int gaps) {
@@ -801,12 +846,25 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 		}
 	}
 
+	const bool horizontal = layout == L_HORIZ;
+	const double viewport_beg = horizontal ? viewport.x : viewport.y;
+	const double viewport_len = horizontal ? viewport.width : viewport.height;
+	const double viewport_end = viewport_beg + viewport_len;
+	// In infinite mode the viewport can be anywhere, and splits don't scroll
+	const double missing = jumping || layout_modifiers_get_infinite(workspace) ||
+		layout_container_is_split(parent) ? 0.0 :
+		viewport_missing_length(workspace, viewport_beg, viewport_len, horizontal,
+			children, active_idx, offset, gaps);
+
 	if (layout == L_VERT) {
 		double off = offset;
 		for (int i = active_idx; i < children->length; ++i) {
 			struct sway_container *child = children->items[i];
 			if (jumping && child->pending.filtered) {
 				continue;
+			}
+			if (i > active_idx) {
+				off += viewport_edge_gap(viewport_end - (off - gaps), missing);
 			}
 			child->pending.y = off;
 			if (parent) {
@@ -823,6 +881,7 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
+			off -= viewport_edge_gap(off - gaps - viewport_beg, missing);
 			off -= child->pending.height + 2 * gaps;
 			child->pending.y = off;
 			if (parent) {
@@ -839,6 +898,9 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
+			if (i > active_idx) {
+				off += viewport_edge_gap(viewport_end - (off - gaps), missing);
+			}
 			child->pending.x = off;
 			if (parent) {
 				child->pending.y = parent->pending.y;
@@ -854,6 +916,7 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 			if (jumping && child->pending.filtered) {
 				continue;
 			}
+			off -= viewport_edge_gap(off - gaps - viewport_beg, missing);
 			off -= child->pending.width + 2 * gaps;
 			child->pending.x = off;
 			if (parent) {
