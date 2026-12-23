@@ -642,14 +642,15 @@ void scene_region_scale_inner(pixman_region32_t *region, double scale_x, double 
 }
 
 // Subtracts the squares that contain the rounded corners of a box, with a safety
-// margin to account for transform roundings
+// margin to account for transform roundings. They start one pixel outside of the
+// box, because the region may come from the same box but rounded differently
 static void region_subtract_corners(pixman_region32_t *region, double x, double y,
 		double width, double height, double radius_top, double radius_bottom, float scale) {
-	const int margin = 2 + ceil(3.0f / fminf(scale, 1.0f));
+	const int margin = 3 + ceil(3.0f / fminf(scale, 1.0f));
 	const int top = radius_top > 0.0 ? ceil(radius_top) + margin : 0;
 	const int bottom = radius_bottom > 0.0 ? ceil(radius_bottom) + margin : 0;
-	const int x1 = floor(x), y1 = floor(y);
-	const int x2 = ceil(x + width), y2 = ceil(y + height);
+	const int x1 = floor(x) - 1, y1 = floor(y) - 1;
+	const int x2 = ceil(x + width) + 1, y2 = ceil(y + height) + 1;
 	pixman_region32_t corners;
 	pixman_region32_init_rects(&corners, (pixman_box32_t[]){
 		{ x1, y1, x1 + top, y1 + top },
