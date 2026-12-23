@@ -784,9 +784,10 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		}
 		return;
 	} else if (node->type == WLR_SCENE_NODE_DECORATION) {
-		if (!workspace && scale >= 1.0f) {
-			scene_decoration_opaque_region(wlr_scene_decoration_from_node(node),
-				x, y, x + width, y + height, scale, opaque);
+		const struct wlr_scene_decoration *decoration = wlr_scene_decoration_from_node(node);
+		if (!workspace && scale >= 1.0f && decoration->whole_pixels) {
+			scene_decoration_opaque_region(decoration, x, y, x + width, y + height,
+				scale, opaque);
 		}
 		return;
 	} else if (node->type == WLR_SCENE_NODE_SHADOW || node->type == WLR_SCENE_NODE_BLUR) {
@@ -798,7 +799,8 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 }
 
 struct scene_update_data {
-	// The last decoration going from top to bottom, and its position
+	// The last decoration going from top to bottom, and its position. NULL if
+	// it doesn't render fully on whole pixels
 	const struct wlr_scene_decoration *decoration;
 	double decoration_x, decoration_y;
 	pixman_region32_t *visible;
@@ -862,9 +864,11 @@ static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output
 		wlr_output_transform_invert(output->transform), width, height);
 }
 
+#define PIXEL_MARGIN 2e-3
+
 static int pixel_round(double value) {
 	// Account for rouding with float scales
-	return floor(value + 0.5 + 2e-3);
+	return floor(value + 0.5 + PIXEL_MARGIN);
 }
 
 static void scale_box(struct wlr_fbox *box, float scale) {
@@ -1312,6 +1316,36 @@ static bool scene_node_join_decoration(struct wlr_scene_node *node, double x, do
 	return !wlr_box_empty(joined);
 }
 
+// The renderer rounds the position and every part of a decoration to pixels one
+// by one, and the opaque region comes from their sums. The two match if every
+// part renders on whole pixels. Floating windows may be over more than one
+// output, and they may have different scales
+static bool scene_decoration_has_whole_pixels(struct wlr_scene_decoration *decoration,
+		const struct wl_list *outputs) {
+	const double lengths[] = {
+		decoration->width, decoration->height,
+		decoration->title_bar ? decoration->title_bar_height : 0.0,
+		decoration->border ? decoration->border_width : 0.0,
+	};
+	const struct wlr_scene_output *scene_output;
+	wl_list_for_each(scene_output, outputs, link) {
+		int width, height;
+		wlr_output_effective_resolution(scene_output->output, &width, &height);
+		if (pixman_region32_contains_rectangle(&decoration->node.unoccluded,
+				&(pixman_box32_t){ scene_output->x, scene_output->y,
+				scene_output->x + width, scene_output->y + height }) == PIXMAN_REGION_OUT) {
+			continue;
+		}
+		for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+			const double pixels = lengths[i] * scene_output->output->scale;
+			if (fabs(pixels - round(pixels)) > PIXEL_MARGIN) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 static bool scene_node_update_iterator(struct wlr_scene_node *node,
 		double lx, double ly, const struct scene_node_inherited *inherited,
 		void *_data) {
@@ -1354,14 +1388,16 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 		pixman_region32_t opaque;
 		pixman_region32_init(&opaque);
 		if (node->type == WLR_SCENE_NODE_DECORATION) {
-			data->decoration = wlr_scene_decoration_from_node(node);
+			struct wlr_scene_decoration *decoration = wlr_scene_decoration_from_node(node);
+			decoration->whole_pixels = scene_decoration_has_whole_pixels(decoration, data->outputs);
+			data->decoration = decoration->whole_pixels ? decoration : NULL;
 			data->decoration_x = lx;
 			data->decoration_y = ly;
 		} else if (node->type == WLR_SCENE_NODE_BLUR && !workspace && data->scale >= 1.0f) {
 			// Blur is drawn in the same box as its decoration, so the pixels
 			// partially covered by both only show the border
 			struct wlr_scene_blur *blur = scene_blur_from_node(node);
-			if (blur->decoration != NULL) {
+			if (blur->decoration != NULL && blur->decoration->whole_pixels) {
 				scene_decoration_opaque_region(blur->decoration,
 					floor(lx), floor(ly), ceil(lx + blur->width), ceil(ly + blur->height),
 					data->scale, &opaque);

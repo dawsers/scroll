@@ -225,6 +225,9 @@ struct wlr_scene_decoration {
 	float border_top_color[4], border_bottom_color[4], border_left_color[4], border_right_color[4];
 	bool dim;
 	float dim_color[4];
+	struct {
+		bool whole_pixels; // renders fully on whole pixels
+	} WLR_PRIVATE;
 };
 
 struct wlr_scene_shadow {
