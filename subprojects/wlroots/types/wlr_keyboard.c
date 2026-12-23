@@ -313,7 +313,7 @@ uint32_t wlr_keyboard_get_modifiers(struct wlr_keyboard *kb) {
 
 bool wlr_keyboard_keymaps_match(struct xkb_keymap *km1,
 		struct xkb_keymap *km2) {
-	if (!km1 && !km2) {
+	if (km1 == km2) {
 		return true;
 	}
 	if (!km1 || !km2) {
