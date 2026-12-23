@@ -35,6 +35,13 @@ static void data_device_set_selection(struct wl_client *client,
 		source = client_data_source_from_resource(source_resource);
 	}
 
+	if (source && source->source.actions >= 0) {
+		wl_resource_post_error(source->resource,
+			WL_DATA_SOURCE_ERROR_INVALID_SOURCE,
+			"cannot set drag-and-drop source as selection");
+		return;
+	}
+
 	if (source != NULL) {
 		source->finalized = true;
 	}
