@@ -1039,6 +1039,7 @@ static void read_surface_normal_hints(struct wlr_xwm *xwm,
 	xsurface->size_hints = NULL;
 
 	if (xcb_get_property_value_length(reply) == 0) {
+		wl_signal_emit_mutable(&xsurface->events.set_size_hints, NULL);
 		return;
 	}
 
