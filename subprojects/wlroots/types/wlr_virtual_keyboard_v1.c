@@ -56,6 +56,7 @@ static void virtual_keyboard_keymap(struct wl_client *client,
 	if (format == WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP) {
 		keyboard->has_keymap = true;
 		close(fd);
+		wlr_keyboard_set_keymap(&keyboard->keyboard, NULL);
 		return;
 	}
 
