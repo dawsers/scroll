@@ -537,6 +537,8 @@ void view_autoconfigure(struct sway_view *view) {
 	} else {
 		con->pending.content_width = view_fit_content(view, width);
 		con->pending.content_height = view_fit_content(view, height);
+		con->pending.width += view_content_to_layout(view, con->pending.content_width) - width;
+		con->pending.height += view_content_to_layout(view, con->pending.content_height) - height;
 	}
 }
 

@@ -977,10 +977,10 @@ static void arrange_container_grow(struct sway_container *container) {
 			width = fmax(width, child->pending.width);
 		}
 	}
-	if (width > container->pending.width + 0.5) {
+	if (width > container->pending.width + 0.5 || (!split && !horizontal)) {
 		container->pending.width = width;
 	}
-	if (height > container->pending.height + 0.5) {
+	if (height > container->pending.height + 0.5 || (!split && horizontal)) {
 		container->pending.height = height;
 	}
 }
