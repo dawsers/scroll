@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <drm_fourcc.h>
+#include <math.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <wlr/util/log.h>
@@ -860,6 +861,10 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		luminance_multiplier = *options->luminance_multiplier;
 	}
 
+	// The filter reads half a pixel of the texture around
+	const double inset_x = fmin(0.5, 0.5 * src_box.width);
+	const double inset_y = fmin(0.5, 0.5 * src_box.height);
+
 	struct wlr_vk_frag_texture_pcr_data frag_pcr_data = {
 		.alpha = alpha,
 		.luminance_multiplier = luminance_multiplier,
@@ -870,6 +875,12 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		.radius_bottom = options->radius_bottom,
 		.box = {
 			options->dst_box.x, options->dst_box.y, options->dst_box.width, options->dst_box.height,
+		},
+		.tex_box = {
+			(src_box.x + inset_x) / options->texture->width,
+			(src_box.y + inset_y) / options->texture->height,
+			(src_box.x + src_box.width - inset_x) / options->texture->width,
+			(src_box.y + src_box.height - inset_y) / options->texture->height,
 		},
 	};
 	encode_color_matrix(color_matrix, frag_pcr_data.matrix);

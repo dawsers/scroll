@@ -446,6 +446,7 @@ struct wlr_vk_frag_texture_pcr_data {
 	float radius_bottom;
 	float pad;
 	float box[4];
+	float tex_box[4]; // left, top, right, bottom
 };
 
 struct wlr_vk_frag_decoration_pcr_data {

@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <assert.h>
+#include <math.h>
 #include <pixman.h>
 #include <time.h>
 #include <unistd.h>
@@ -196,6 +197,16 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	wlr_render_texture_options_get_dst_box(options, &dst_box);
 	float alpha = wlr_render_texture_options_get_alpha(options);
 
+	// The filter reads half a pixel of the texture around
+	const double inset_x = fmin(0.5, 0.5 * src_fbox.width);
+	const double inset_y = fmin(0.5, 0.5 * src_fbox.height);
+	const GLfloat tex_box[] = {
+		(src_fbox.x + inset_x) / options->texture->width,
+		(src_fbox.y + inset_y) / options->texture->height,
+		(src_fbox.x + src_fbox.width - inset_x) / options->texture->width,
+		(src_fbox.y + src_fbox.height - inset_y) / options->texture->height,
+	};
+
 	src_fbox.x /= options->texture->width;
 	src_fbox.y /= options->texture->height;
 	src_fbox.width /= options->texture->width;
@@ -246,6 +257,7 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	glUniform1i(shader->tex, 0);
 	glUniform1f(shader->alpha, alpha);
 	glUniform4f(shader->box, options->dst_box.x, options->dst_box.y, options->dst_box.width, options->dst_box.height);
+	glUniform4fv(shader->tex_box, 1, tex_box);
 	glUniform1i(shader->swap_xy, options->swap_xy ? 1 : 0);
 	glUniform1i(shader->flip_x, options->flip_x ? 1 : 0);
 	glUniform1i(shader->flip_y, options->flip_y ? 1 : 0);

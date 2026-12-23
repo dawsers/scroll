@@ -17,6 +17,7 @@ layout(push_constant, row_major) uniform UBO {
 	float radius_bottom;
 	float pad;
 	vec4 box;
+	vec4 tex_box;
 } data;
 
 layout (constant_id = 0) const int TEXTURE_TRANSFORM = 0;
@@ -85,7 +86,7 @@ float coverage(float dist, vec2 n) {
 }
 
 void main() {
-	vec4 in_color = textureLod(tex, uv, 0);
+	vec4 in_color = textureLod(tex, clamp(uv, data.tex_box.xy, data.tex_box.zw), 0);
 
 	// Convert from pre-multiplied alpha to straight alpha
 	float alpha = in_color.a;

@@ -6,6 +6,7 @@ varying vec2 v_texcoord;
 uniform samplerExternalOES texture0;
 uniform float alpha;
 uniform vec4 box;
+uniform vec4 tex_box;
 uniform bool swap_xy;
 uniform bool flip_x;
 uniform bool flip_y;
@@ -33,6 +34,7 @@ float coverage(float dist, vec2 n) {
 }
 
 void main() {
+    vec2 uv = clamp(v_texcoord, tex_box.xy, tex_box.zw);
     vec2 pos = vec2(gl_FragCoord);
     vec2 rel = pos.xy - box.xy;
 	float width, height;
@@ -57,7 +59,7 @@ void main() {
                 float r = length(p);
                 if (r > radius_top - 1.0) {
                     float opacity = coverage(radius_top - r, p / r);
-                    gl_FragColor = texture2D(texture0, v_texcoord) * alpha * opacity;
+                    gl_FragColor = texture2D(texture0, uv) * alpha * opacity;
                     return;
                 }
             }
@@ -67,7 +69,7 @@ void main() {
                 float r = length(p);
                 if (r > radius_top - 1.0) {
                     float opacity = coverage(radius_top - r, p / r);
-                    gl_FragColor = texture2D(texture0, v_texcoord) * alpha * opacity;
+                    gl_FragColor = texture2D(texture0, uv) * alpha * opacity;
                     return;
                 }
             }
@@ -80,7 +82,7 @@ void main() {
                 float r = length(p);
                 if (r > radius_bottom - 1.0) {
                     float opacity = coverage(radius_bottom - r, p / r);
-                    gl_FragColor = texture2D(texture0, v_texcoord) * alpha * opacity;
+                    gl_FragColor = texture2D(texture0, uv) * alpha * opacity;
                     return;
                 }
             }
@@ -90,11 +92,11 @@ void main() {
                 float r = length(p);
                 if (r > radius_bottom - 1.0) {
                     float opacity = coverage(radius_bottom - r, p / r);
-                    gl_FragColor = texture2D(texture0, v_texcoord) * alpha * opacity;
+                    gl_FragColor = texture2D(texture0, uv) * alpha * opacity;
                     return;
                 }
             }
         }
     }
-	gl_FragColor = texture2D(texture0, v_texcoord) * alpha;
+	gl_FragColor = texture2D(texture0, uv) * alpha;
 }

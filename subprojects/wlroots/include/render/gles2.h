@@ -40,6 +40,7 @@ struct wlr_gles2_tex_shader {
 	GLint alpha;
 	GLint pos_attrib;
 	GLint box;
+	GLint tex_box;
 	GLint swap_xy;
 	GLint flip_x;
 	GLint flip_y;
