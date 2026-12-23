@@ -198,6 +198,8 @@ static void destroy_xdg_popup_grab(struct wlr_xdg_popup_grab *xdg_grab) {
 
 	struct wlr_xdg_popup *popup, *tmp;
 	wl_list_for_each_safe(popup, tmp, &xdg_grab->popups, grab_link) {
+		wl_list_remove(&popup->grab_link);
+		popup->seat = NULL;
 		wlr_xdg_popup_destroy(popup);
 	}
 
