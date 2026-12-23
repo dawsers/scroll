@@ -198,6 +198,10 @@ void wlr_keyboard_led_update(struct wlr_keyboard *kb, uint32_t leds) {
 }
 
 bool wlr_keyboard_set_keymap(struct wlr_keyboard *kb, struct xkb_keymap *keymap) {
+	if (wlr_keyboard_keymaps_match(kb->keymap, keymap)) {
+		return true;
+	}
+
 	if (keymap == NULL) {
 		keyboard_unset_keymap(kb);
 		wl_signal_emit_mutable(&kb->events.keymap, NULL);
