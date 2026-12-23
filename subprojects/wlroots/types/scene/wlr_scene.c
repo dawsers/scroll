@@ -800,8 +800,7 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 }
 
 struct scene_update_data {
-	// The last decoration going from top to bottom, and its position. NULL if
-	// it doesn't render fully on whole pixels
+	// The last decoration going from top to bottom, and its position
 	const struct wlr_scene_decoration *decoration;
 	double decoration_x, decoration_y;
 	pixman_region32_t *visible;
@@ -1264,13 +1263,13 @@ static void scene_node_get_buffer_box(struct wlr_scene_node *node, double x, dou
 static bool scene_node_join_decoration(struct wlr_scene_node *node, double x, double y,
 		const struct scene_update_data *data, struct wlr_box *joined) {
 	const struct wlr_scene_decoration *decoration = data->decoration;
-	if (decoration == NULL || !decoration->border) {
+	if (decoration == NULL || !decoration->whole_pixels) {
 		return false;
 	}
-	const bool left = decoration->border_left_color[3] == 1.0f;
-	const bool right = decoration->border_right_color[3] == 1.0f;
-	const bool top = decoration->border_top_color[3] == 1.0f;
-	const bool bottom = decoration->border_bottom_color[3] == 1.0f;
+	const bool left = decoration->border && decoration->border_left_color[3] == 1.0f;
+	const bool right = decoration->border && decoration->border_right_color[3] == 1.0f;
+	const bool top = decoration->border && decoration->border_top_color[3] == 1.0f;
+	const bool bottom = decoration->border && decoration->border_bottom_color[3] == 1.0f;
 
 	struct wlr_box bounds;
 	scene_node_layout_bounds(node, x, y, &bounds);
@@ -1345,6 +1344,34 @@ static bool scene_decoration_has_whole_pixels(struct wlr_scene_decoration *decor
 	return true;
 }
 
+// Don't draw blur nodes for opaque windows
+static void scene_buffer_update_opaque_window(struct wlr_scene_buffer *scene_buffer,
+		bool fills_decoration, const struct scene_update_data *data,
+		const struct wlr_scene_workspace_data *workspace) {
+	const struct wlr_scene_decoration *decoration = data->decoration;
+	double width, height;
+	scene_node_get_size(&scene_buffer->node, &width, &height);
+	const bool opaque = fills_decoration && scene_buffer->buffer != NULL &&
+		scene_buffer->opacity == 1 && scene_buffer_is_opaque(scene_buffer, width, height) &&
+		(!decoration->title_bar || decoration->title_bar_color[3] == 1.0f);
+	if (scene_buffer->opaque_window == opaque) {
+		return;
+	}
+	scene_buffer->opaque_window = opaque;
+	if (decoration != NULL) {
+		struct wlr_box bounds;
+		scene_node_layout_bounds((struct wlr_scene_node *)&decoration->node,
+			data->decoration_x, data->decoration_y, &bounds);
+		if (workspace) {
+			workspace_bounds(workspace, &bounds);
+		}
+		pixman_region32_t damage;
+		pixman_region32_init_rect(&damage, bounds.x, bounds.y, bounds.width, bounds.height);
+		scene_damage_outputs(scene_node_get_root(&scene_buffer->node), &damage, true);
+		pixman_region32_fini(&damage);
+	}
+}
+
 static bool scene_node_update_iterator(struct wlr_scene_node *node,
 		double lx, double ly, const struct scene_node_inherited *inherited,
 		void *_data) {
@@ -1354,9 +1381,13 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	struct wlr_box bounds;
 	scene_node_layout_bounds(node, lx, ly, &bounds);
 	struct wlr_box joined;
-	const bool join = node->type == WLR_SCENE_NODE_BUFFER && !workspace &&
-		data->calculate_visibility &&
-		scene_node_join_decoration(node, lx, ly, data, &joined);
+	bool join = false;
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		const bool fills = scene_node_join_decoration(node, lx, ly, data, &joined);
+		scene_buffer_update_opaque_window(wlr_scene_buffer_from_node(node), fills,
+			data, workspace);
+		join = fills && !workspace && data->calculate_visibility;
+	}
 	if (join) {
 		// Rounding to pixels can make it bigger than its size on the layout
 		const int x2 = fmax(bounds.x + bounds.width, joined.x + joined.width);
@@ -1383,16 +1414,19 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	pixman_region32_union(&node->visible, &node->visible, data->visible);
 	pixman_region32_intersect(&node->visible, &node->visible, &node->unoccluded);
 
+	if (node->type == WLR_SCENE_NODE_DECORATION) {
+		struct wlr_scene_decoration *decoration = wlr_scene_decoration_from_node(node);
+		decoration->whole_pixels =
+			scene_decoration_has_whole_pixels(decoration, data->outputs);
+		data->decoration = decoration;
+		data->decoration_x = lx;
+		data->decoration_y = ly;
+	}
+
 	if (data->calculate_visibility) {
 		pixman_region32_t opaque;
 		pixman_region32_init(&opaque);
-		if (node->type == WLR_SCENE_NODE_DECORATION) {
-			struct wlr_scene_decoration *decoration = wlr_scene_decoration_from_node(node);
-			decoration->whole_pixels = scene_decoration_has_whole_pixels(decoration, data->outputs);
-			data->decoration = decoration->whole_pixels ? decoration : NULL;
-			data->decoration_x = lx;
-			data->decoration_y = ly;
-		} else if (node->type == WLR_SCENE_NODE_BLUR && !workspace && data->scale >= 1.0f) {
+		if (node->type == WLR_SCENE_NODE_BLUR && !workspace && data->scale >= 1.0f) {
 			// Blur is drawn in the same box as its decoration, so the pixels
 			// partially covered by both only show the border
 			struct wlr_scene_blur *blur = scene_blur_from_node(node);
@@ -3561,6 +3595,8 @@ struct render_list_constructor_data {
 	struct wlr_scene_output *scene_output;
 	// Number of blur nodes in the list
 	int blur_len;
+	// The last decoration, and the last decoration of an opaque window
+	const struct wlr_scene_decoration *decoration, *opaque_window;
 };
 
 static bool scene_buffer_is_black_opaque(struct wlr_scene_buffer *scene_buffer) {
@@ -3605,6 +3641,17 @@ static void render_list_grow_blur_halo(struct render_list_constructor_data *data
 static bool construct_render_list_iterator(struct wlr_scene_node *node,
 		double lx, double ly, const struct scene_node_inherited *inherited, void *_data) {
 	struct render_list_constructor_data *data = _data;
+
+	if (node->type == WLR_SCENE_NODE_DECORATION) {
+		data->decoration = wlr_scene_decoration_from_node(node);
+	} else if (node->type == WLR_SCENE_NODE_BUFFER &&
+			wlr_scene_buffer_from_node(node)->opaque_window) {
+		data->opaque_window = data->decoration;
+	} else if (node->type == WLR_SCENE_NODE_BLUR &&
+			scene_blur_from_node(node)->decoration != NULL &&
+			scene_blur_from_node(node)->decoration == data->opaque_window) {
+		return false;
+	}
 
 	if (scene_node_invisible(node)) {
 		return false;

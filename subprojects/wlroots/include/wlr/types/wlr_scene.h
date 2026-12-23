@@ -311,6 +311,7 @@ struct wlr_scene_buffer {
 		bool own_buffer;
 		int buffer_width, buffer_height;
 		bool buffer_is_opaque;
+		bool opaque_window;
 
 		struct wlr_drm_syncobj_timeline *wait_timeline;
 		uint64_t wait_point;
