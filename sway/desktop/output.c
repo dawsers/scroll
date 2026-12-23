@@ -215,15 +215,7 @@ static void send_frame_done_iterator(struct wlr_scene_buffer *buffer,
 	}
 }
 
-static enum wlr_scale_filter_mode get_scale_filter(struct sway_output *output,
-		struct wlr_scene_buffer *buffer) {
-	// if we are scaling down, we should always choose linear
-	if (buffer->dst_width > 0 && buffer->dst_height > 0 && (
-			buffer->dst_width < buffer->WLR_PRIVATE.buffer_width ||
-			buffer->dst_height < buffer->WLR_PRIVATE.buffer_height)) {
-		return WLR_SCALE_FILTER_BILINEAR;
-	}
-
+static enum wlr_scale_filter_mode get_scale_filter(struct sway_output *output) {
 	switch (output->scale_filter) {
 	case SCALE_FILTER_LINEAR:
 		return WLR_SCALE_FILTER_BILINEAR;
@@ -262,7 +254,7 @@ void output_configure_scene(struct sway_output *output,
 		// We don't want to damage outputs that aren't our current output that
 		// we're configuring
 		if (output) {
-			buffer->filter_mode = get_scale_filter(output, buffer);
+			buffer->filter_mode = get_scale_filter(output);
 		}
 
 		wlr_scene_buffer_set_opacity(buffer, opacity);

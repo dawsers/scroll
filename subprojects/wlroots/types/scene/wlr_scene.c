@@ -2996,6 +2996,12 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 				.height = texture->height,
 			};
 		}
+
+		// Always use the bilinear filter to scale down
+		double width, height;
+		scene_node_get_size(node, &width, &height);
+		const bool scaled_down = scale < 1.0 || width * height < src_box.width * src_box.height;
+
 		switch (transform) {
 		case WL_OUTPUT_TRANSFORM_NORMAL:
 		case WL_OUTPUT_TRANSFORM_180:
@@ -3031,7 +3037,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.transform = transform,
 			.clip = render_region,
 			.alpha = &scene_buffer->opacity,
-			.filter_mode = scale < 1.0 ? WLR_SCALE_FILTER_BILINEAR : scene_buffer->filter_mode,
+			.filter_mode = scaled_down ? WLR_SCALE_FILTER_BILINEAR : scene_buffer->filter_mode,
 			.blend_mode = !data->output->scene->calculate_visibility ||
 					!pixman_region32_empty(&opaque) ?
 				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
