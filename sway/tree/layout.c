@@ -1392,6 +1392,9 @@ static void transpose_for_workspace(struct sway_container *container,
 	}
 }
 
+static bool container_alone_in(struct sway_container *container,
+		struct sway_container *ancestor);
+
 void layout_move_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace) {
 	struct sway_workspace *old_ws = container->pending.workspace;
 	// Remove container from old_ws, updating the active if any
@@ -1400,7 +1403,11 @@ void layout_move_container_to_workspace(struct sway_container *container, struct
 	// inserting it next to the active container (if any), or creating a new top level
 	enum sway_container_layout mode = layout_modifiers_get_mode(old_ws);
 	struct sway_container *column = container_toplevel_ancestor(container);
-	if (layout_get_type(old_ws) == mode || column == container) {
+	bool whole = column == container || layout_get_type(old_ws) == mode;
+	if (container->view && !container->current.workspace) {
+		whole = whole && container_alone_in(container, column);
+	}
+	if (whole) {
 		// Move the whole column
 		container_detach(column);
 		transpose_for_workspace(column, old_ws, workspace);
