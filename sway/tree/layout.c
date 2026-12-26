@@ -4051,7 +4051,7 @@ static void apply_container_sizes(struct sway_container *container,
 				ns =  single ? TOGGLE_STATE_TOGGLED : TOGGLE_STATE_NONE;
 				if (ns == TOGGLE_STATE_TOGGLED) {
 					push_sizes(container);
-					set_sizes(container, new_width, new_height);
+					set_sizes(container, 1.0, 1.0);
 				}
 				break;
 			case OPERATION_RESIZE:
