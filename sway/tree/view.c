@@ -1985,6 +1985,7 @@ void view_reconfigure(struct sway_view *view) {
 	if (!view) {
 		return;
 	}
+	wlr_scene_node_rescale_position(&view->content_tree->node);
 	wlr_scene_node_for_each_buffer(&view->content_tree->node,
 		view_reconfigure_iterator, NULL);
 

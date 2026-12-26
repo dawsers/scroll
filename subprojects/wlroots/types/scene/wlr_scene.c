@@ -2605,6 +2605,9 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled) {
 }
 
 void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y) {
+	node->unscaled_x = x;
+	node->unscaled_y = y;
+
 	// Check if there is a scaled popup/view parent
 	double scale;
 	bool is_parent = scene_cbs.node_get_parent_total_scale(node, &scale);
@@ -2627,6 +2630,19 @@ void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y
 
 	scene_node_invalidate_bounding_box(node);
 	scene_node_update(node, NULL);
+}
+
+void wlr_scene_node_rescale_position(struct wlr_scene_node *node) {
+	// Multiplies the position by the current scale
+	wlr_scene_node_set_position(node, node->unscaled_x, node->unscaled_y);
+
+	if (node->type == WLR_SCENE_NODE_TREE) {
+		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
+		struct wlr_scene_node *child;
+		wl_list_for_each(child, &tree->children, link) {
+			wlr_scene_node_rescale_position(child);
+		}
+	}
 }
 
 void wlr_scene_node_place_above(struct wlr_scene_node *node,

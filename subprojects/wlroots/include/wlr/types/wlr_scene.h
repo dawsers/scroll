@@ -120,6 +120,7 @@ struct wlr_scene_node {
 
 	bool enabled;
 	double x, y; // relative to parent
+	double unscaled_x, unscaled_y; // x, y before applying the scale of the view
 
 	struct {
 		struct wl_signal destroy;
@@ -418,6 +419,11 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
  * Set the position of the node relative to its parent.
  */
 void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y);
+/**
+ * Apply the current scale of the view to the positions of a node in it and
+ * all of its children. Needed every time the scale of the view changes.
+ */
+void wlr_scene_node_rescale_position(struct wlr_scene_node *node);
 /**
  * Move the node right above the specified sibling.
  * Asserts that node and sibling are distinct and share the same parent.
