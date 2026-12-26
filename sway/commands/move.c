@@ -431,6 +431,10 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 		if (!focus && old_ws) {
 			focus = seat_get_focus_inactive(seat, &old_ws->node);
 		}
+		if (focus && focus->type == N_CONTAINER) {
+			struct sway_container *window = seat_get_focus_inactive_view(seat, focus);
+			focus = window ? &window->node : focus;
+		}
 	}
 	seat_set_focus(seat, focus);
 

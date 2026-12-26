@@ -12,12 +12,18 @@ static void handle_view_unmap(struct wl_listener *listener, void *data) {
 	wl_list_init(&view->view_unmap.link);
 }
 
-static void detach_container(struct sway_container *container) {
+static void detach_container(struct sway_container *container,
+		struct sway_workspace *workspace) {
 	if (!container_is_floating(container)) {
 		struct sway_container *parent = container->pending.parent;
+		struct sway_workspace *old_workspace = container->pending.workspace;
 		container_detach(container);
 		if (parent) {
 			container_reap_empty(parent);
+		}
+		if (old_workspace && old_workspace != workspace &&
+				!old_workspace->node.destroying) {
+			arrange_workspace(old_workspace);
 		}
 	}
 }
@@ -129,7 +135,7 @@ static struct sway_container *layout_space_container_restore_tiling(struct sway_
 			if (container->pending.fullscreen_mode != FULLSCREEN_NONE) {
 				container_fullscreen_disable(container);
 			}
-			detach_container(container);
+			detach_container(container, workspace);
 			if (container->scratchpad) {
 				root_scratchpad_show(container);
 				root_scratchpad_remove_container(container);
@@ -177,7 +183,7 @@ static void layout_space_container_restore_floating(struct sway_space *space,
 			if (container->pending.fullscreen_mode != FULLSCREEN_NONE) {
 				container_fullscreen_disable(container);
 			}
-			detach_container(container);
+			detach_container(container, workspace);
 			if (container->scratchpad) {
 				root_scratchpad_show(container);
 				root_scratchpad_remove_container(container);

@@ -1465,6 +1465,7 @@ static void drag_parent_container_to_workspace(struct sway_container *container,
 // parent -unless they are the only child of the column- for a new column.
 void layout_drag_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace) {
 	struct sway_container *column = container_toplevel_ancestor(container);
+	struct sway_workspace *old_workspace = container->pending.workspace;
 	if (column == container) {
 		drag_parent_container_to_workspace(container, workspace);
 	} else if (container->pending.parent == column &&
@@ -1479,6 +1480,9 @@ void layout_drag_container_to_workspace(struct sway_container *container, struct
 		// Create a new column for the extracted container
 		drag_parent_container_to_workspace(layout_wrap_into_container(container,
 			layout_get_type(workspace) == L_HORIZ ? L_VERT : L_HORIZ), workspace);
+		if (old_workspace != workspace && !old_workspace->node.destroying) {
+			arrange_workspace(old_workspace);
+		}
 	}
 	apply_container_sizes(container, layout_toggle_size_width_fraction(workspace),
 		layout_toggle_size_height_fraction(workspace), OPERATION_FOCUS);
