@@ -1374,6 +1374,9 @@ struct sway_container *workspace_add_tiling(struct sway_workspace *workspace,
 	}
 	if (config->default_layout != L_NONE) {
 		con = container_split(con, config->default_layout);
+	} else if (con->view) {
+		con = layout_wrap_into_container(con,
+			layout_get_type(workspace) == L_HORIZ ? L_VERT : L_HORIZ);
 	}
 	list_add(workspace->tiling, con);
 	con->pending.workspace = workspace;

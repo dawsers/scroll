@@ -285,6 +285,7 @@ def run_compositor(
 def wayland_client(
     compositor: ScrollInstance,
     title: str,
+    *args: str,
 ) -> Generator[subprocess.Popen, None, None]:
     wayland_display: str | None = compositor.getenv("WAYLAND_DISPLAY")
     assert wayland_display is not None
@@ -293,7 +294,7 @@ def wayland_client(
     env: dict = os.environ.copy()
     env["WAYLAND_DISPLAY"] = wayland_display
     proc: subprocess.Popen = subprocess.Popen(
-        [str(client_path), title, "test_app"], env=env
+        [str(client_path), title, "test_app", *args], env=env
     )
     try:
         yield proc

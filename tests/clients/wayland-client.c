@@ -14,6 +14,7 @@ struct client_state {
 	struct wl_compositor *compositor;
 	struct wl_shm *shm;
 	struct xdg_wm_base *xdg_wm_base;
+	struct wl_output *output; // the last one
 	struct wl_surface *surface;
 	struct xdg_surface *xdg_surface;
 	struct xdg_toplevel *xdg_toplevel;
@@ -42,6 +43,8 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
 	} else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
 		state->xdg_wm_base = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
 		xdg_wm_base_add_listener(state->xdg_wm_base, &xdg_wm_base_listener, state);
+	} else if (strcmp(interface, wl_output_interface.name) == 0) {
+		state->output = wl_registry_bind(registry, name, &wl_output_interface, 1);
 	}
 }
 static void registry_global_remove(void *data, struct wl_registry *registry, uint32_t name) {}
@@ -128,6 +131,15 @@ int main(int argc, char **argv) {
 	xdg_toplevel_set_app_id(state.xdg_toplevel, app_id);
 
 	wl_surface_commit(state.surface);
+
+	if (argc > 3 && strcmp(argv[3], "fullscreen") == 0) {
+		// Once it is mapped, ask to be full screen on the last output
+		while (!state.buffer && wl_display_dispatch(state.display) != -1) {
+			// Loop
+		}
+		wl_display_roundtrip(state.display);
+		xdg_toplevel_set_fullscreen(state.xdg_toplevel, state.output);
+	}
 
 	while (wl_display_dispatch(state.display) != -1) {
 		// Loop

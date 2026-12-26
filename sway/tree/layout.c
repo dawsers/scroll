@@ -1253,7 +1253,7 @@ static void layout_container_add_view(struct sway_container *active,
 }
 
 // Wraps a view container into a container with layout, and returns it.
-static struct sway_container *layout_wrap_into_container(struct sway_container *child,
+struct sway_container *layout_wrap_into_container(struct sway_container *child,
 		enum sway_container_layout layout) {
 	struct sway_container *cont = container_create(NULL);
 	cont->current.width = child->current.width;

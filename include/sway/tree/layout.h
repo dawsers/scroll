@@ -268,6 +268,7 @@ bool layout_resize_set_fraction(struct sway_container *container,
 
 
 // Layout API
+struct sway_container *layout_wrap_into_container(struct sway_container *child,	enum sway_container_layout layout);
 void layout_add_view(struct sway_workspace *workspace, struct sway_container *active, struct sway_container *view);
 void layout_move_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace);
 void layout_drag_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace);
