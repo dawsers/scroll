@@ -124,9 +124,33 @@ struct sway_container *layout_container_get_toplevel_child(struct sway_container
 	return container->pending.parent ? container : NULL;
 }
 
+static void swap_doubles(double *a, double *b) {
+	double tmp = *a;
+	*a = *b;
+	*b = tmp;
+}
+
+// Columns become rows, so width becomes height at every level: a column of
+// 0.5 by 1.0 that kept its fractions would be a row half the workspace wide
+// and a whole workspace high.
 void layout_container_transpose(struct sway_container *container) {
-	container->pending.layout = container->pending.layout == L_HORIZ ? L_VERT : L_HORIZ;
-	container_update_representation(container);
+	swap_doubles(&container->width_fraction, &container->height_fraction);
+	swap_doubles(&container->toggle_size.saved_width_fraction,
+		&container->toggle_size.saved_height_fraction);
+	swap_doubles(&container->toggle_size.toggled_width_fraction,
+		&container->toggle_size.toggled_height_fraction);
+	if (container->pending.children) {
+		if (container->pending.layout == L_HORIZ) {
+			container->pending.layout = L_VERT;
+		} else if (container->pending.layout == L_VERT) {
+			container->pending.layout = L_HORIZ;
+		}
+		// Recurse first so parent representations see transposed children.
+		for (int i = 0; i < container->pending.children->length; ++i) {
+			layout_container_transpose(container->pending.children->items[i]);
+		}
+		container_update_representation(container);
+	}
 	node_set_dirty(&container->node);
 }
 

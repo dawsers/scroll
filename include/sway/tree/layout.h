@@ -252,7 +252,7 @@ bool layout_container_is_split(struct sway_container *container);
 // The child of its toplevel that is `container` or contains it, NULL for a toplevel
 struct sway_container *layout_container_get_toplevel_child(struct sway_container *container);
 
-// Transpose a top level container
+// Transpose a container and its descendants
 void layout_container_transpose(struct sway_container *container);
 
 // Resizing `container` along `axis` inside of a split changes its fraction.
