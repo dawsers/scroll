@@ -363,10 +363,11 @@ struct sway_view *view_from_wlr_xwayland_surface(
 
 /**
  * The position in the X11 screen of a view with its content at lx, ly in
- * layout coordinates. It is the one used when configuring the view.
+ * layout coordinates, and an X11 window of size width, height. It is the one
+ * used when configuring the view.
  */
 void view_get_xwayland_position(struct sway_view *view, double lx, double ly,
-	int *x, int *y);
+	int width, int height, int *x, int *y);
 #endif
 struct sway_view *view_from_wlr_surface(struct wlr_surface *surface);
 

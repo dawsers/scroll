@@ -333,7 +333,7 @@ void view_get_configure_box(struct sway_view *view, double lx, double ly,
 	box->y = snap(ly);
 #if WLR_HAS_XWAYLAND
 	if (view->type == SWAY_VIEW_XWAYLAND) {
-		view_get_xwayland_position(view, lx, ly, &box->x, &box->y);
+		view_get_xwayland_position(view, lx, ly, box->width, box->height, &box->x, &box->y);
 	}
 #endif
 }

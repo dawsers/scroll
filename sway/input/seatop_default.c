@@ -749,6 +749,24 @@ static bool cursor_detect_shake(struct sway_cursor *cursor, uint32_t time_msec) 
 	return false;
 }
 
+// X11 windows don't scale with their workspace, so when they are scaled down they
+// may overlap in the X11 screen even if they don't overlap on screen. Raise the
+// one that needs to receive the pointer
+static void raise_xwayland_surface(struct wlr_surface *surface) {
+#if WLR_HAS_XWAYLAND
+	struct wlr_xwayland_surface *xsurface =
+		wlr_xwayland_surface_try_from_wlr_surface(surface);
+	if (!xsurface || xsurface->override_redirect) {
+		return;
+	}
+	struct sway_view *view = view_from_wlr_xwayland_surface(xsurface);
+	if (view && view->container &&
+			layout_transform_container_scale(view->container, false) < 1.0) {
+		wlr_xwayland_surface_restack(xsurface, NULL, XCB_STACK_MODE_ABOVE);
+	}
+#endif
+}
+
 static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	struct seatop_default_event *e = seat->seatop_data;
 	struct sway_cursor *cursor = seat->cursor;
@@ -780,6 +798,7 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 
 	if (surface) {
 		if (seat_is_input_allowed(seat, surface)) {
+			raise_xwayland_surface(surface);
 			wlr_seat_pointer_notify_enter(seat->wlr_seat, surface, sx, sy);
 			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
 		}
@@ -1303,6 +1322,7 @@ static void handle_rebase(struct sway_seat *seat, uint32_t time_msec) {
 
 	if (surface) {
 		if (seat_is_input_allowed(seat, surface) && !cursor->hidden) {
+			raise_xwayland_surface(surface);
 			wlr_seat_pointer_notify_enter(seat->wlr_seat, surface, sx, sy);
 			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
 			wlr_seat_pointer_notify_frame(seat->wlr_seat);
