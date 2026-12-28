@@ -4462,10 +4462,12 @@ void layout_toggle_size_change_focus(struct sway_node *last_focus,
 
 	if (new_workspace == last_workspace) {
 		layout_maximize_if_single(new_workspace);
-		if (last_container) {
+		// It may be moving to another workspace, with its own mode
+		struct sway_workspace *workspace = last_container ? last_container->pending.workspace : NULL;
+		if (workspace) {
 			apply_container_and_parent_sizes(last_container,
-				layout_toggle_size_width_fraction(new_workspace),
-				layout_toggle_size_height_fraction(new_workspace), OPERATION_UNFOCUS);
+				layout_toggle_size_width_fraction(workspace),
+				layout_toggle_size_height_fraction(workspace), OPERATION_UNFOCUS);
 		}
 		if (new_container) {
 			apply_container_and_parent_sizes(new_container,
@@ -4478,7 +4480,8 @@ void layout_toggle_size_change_focus(struct sway_node *last_focus,
 	} else {
 		if (new_container) {
 			struct sway_container *old_active = layout_toggle_size_get_container(new_workspace);
-			if (old_active && old_active != new_container) {
+			if (old_active && old_active != new_container &&
+					old_active->pending.workspace == new_workspace) {
 				apply_container_and_parent_sizes(old_active,
 					layout_toggle_size_width_fraction(new_workspace),
 					layout_toggle_size_height_fraction(new_workspace), OPERATION_UNFOCUS);
