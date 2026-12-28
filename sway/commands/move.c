@@ -378,6 +378,12 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 
 	// save focus, in case it needs to be restored
 	struct sway_node *focus = seat_get_focus(seat);
+	if (focus && old_ws && seat->workspace == old_ws) {
+		// Keep old_ws as the active workspace while the container moves,
+		// otherwise it could be destroyed if empty
+		seat_set_raw_focus(seat, &old_ws->node);
+		seat_set_raw_focus(seat, focus);
+	}
 
 	// move container
 	if (container_is_scratchpad_hidden_or_child(container)) {
