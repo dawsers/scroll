@@ -2,6 +2,7 @@
 #include "sway/commands.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
+#include "sway/tree/arrange.h"
 #include "sway/tree/space.h"
 
 static const char expected_syntax[] =
@@ -24,6 +25,7 @@ struct cmd_results *cmd_space(int argc, char **argv) {
 
 	if (workspace->fullscreen && workspace->fullscreen->pending.fullscreen_mode != FULLSCREEN_NONE) {
 		container_fullscreen_disable(workspace->fullscreen);
+		arrange_workspace(workspace);
 	}
 
 	if (strcasecmp(argv[0], "load") == 0) {
