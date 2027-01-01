@@ -98,6 +98,7 @@ sway_sources = files(
 	'commands/opacity.c',
 	'commands/include.c',
 	'commands/input.c',
+	'commands/layout.c',
 	'commands/layout_defaults.c',
 	'commands/layout_transpose.c',
 	'commands/mode.c',
@@ -262,6 +263,7 @@ sway_sources = files(
 	'tree/scene/debug.c',
 	'tree/focus_ring.c',
 	'tree/virtual_output.c',
+	'tree/tiler.c',
 
 	'protocol/xdg_output_v1.c',
 )

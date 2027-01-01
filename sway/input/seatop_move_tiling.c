@@ -10,6 +10,7 @@
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/node.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/tree/layout.h"
@@ -306,6 +307,9 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 			box.width = node_box.width - 2 * inset;
 			box.height = node_box.height - 2 * inset;
 		}
+	}
+	if (!move_parent && edge != WLR_EDGE_NONE && tiler_is_auto(con)) {
+		split = true;
 	}
 	if (split) {
 		// The window splits, so mark the half taken by the container

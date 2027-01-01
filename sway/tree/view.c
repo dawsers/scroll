@@ -35,6 +35,7 @@
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/filter.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/config.h"
@@ -1093,6 +1094,9 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 	lua_execute_view_map_cbs(view);
 	lua_flush_events();
 	ws = container->pending.workspace;
+	if (ws && !container_is_floating(container)) {
+		tiler_placed(container);
+	}
 
 	if (!fullscreen && ws && ws->fullscreen) {
 		if (config->fullscreen_movefocus == FULLSCREEN_MOVEFOCUS_FOLLOW) {
@@ -1179,12 +1183,14 @@ void view_unmap(struct sway_view *view) {
 	const bool fullscreen = view->container->fullscreen;
 	unmapped_views_add(view);
 	view->container->pending.alpha = 0.0f;
+	tiler_hold();
 	container_begin_destroy(view->container);
 	if (parent) {
 		container_reap_empty(parent);
 	} else if (ws) {
 		workspace_consider_destroy(ws);
 	}
+	tiler_release();
 
 	if (root->fullscreen_global) {
 		// Container may have been a child of the root fullscreen container

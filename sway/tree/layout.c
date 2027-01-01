@@ -1,4 +1,5 @@
 #include "sway/tree/layout.h"
+#include "sway/tree/tiler.h"
 #include "sway/output.h"
 #include "sway/tree/workspace.h"
 #include "sway/tree/filter.h"
@@ -782,6 +783,7 @@ void layout_default_modifiers_set_default(struct sway_scroller_modifiers *modifi
 		modifiers->floating = false;
 		modifiers->infinite_set = true;
 		modifiers->infinite = false;
+		modifiers->layout = LAYOUT_NONE;
 	}
 }
 
@@ -834,6 +836,10 @@ static void modifiers_merge(struct sway_scroller_modifiers *dst, struct sway_scr
 		dst->infinite_set = true;
 		dst->set = true;
 	}
+	if (src->layout != LAYOUT_UNSET) {
+		dst->layout = src->layout;
+		dst->set = true;
+	}
 }
 
 static void virtual_output_config_merge(struct sway_virtual_output *vo,
@@ -880,6 +886,7 @@ void layout_modifiers_init(struct sway_workspace *workspace) {
 	layout->modifiers.center_vertical = modifiers.center_vertical;
 	layout->modifiers.floating = modifiers.floating;
 	layout->modifiers.infinite = modifiers.infinite;
+	layout->modifiers.layout = modifiers.layout;
 }
 
 void layout_modifiers_set_reorder(struct sway_workspace *workspace, enum sway_layout_reorder reorder) {
@@ -988,6 +995,15 @@ void layout_modifiers_set_infinite(struct sway_workspace *workspace, bool infini
 
 bool layout_modifiers_get_infinite(struct sway_workspace *workspace) {
 	return workspace ? workspace->layout.modifiers.infinite : false;
+}
+
+void layout_modifiers_set_layout(struct sway_workspace *workspace, enum sway_layout_kind kind) {
+	workspace->layout.modifiers.layout = kind;
+	ipc_event_scroller("layout", workspace);
+}
+
+enum sway_layout_kind layout_modifiers_get_layout(struct sway_workspace *workspace) {
+	return workspace->layout.modifiers.layout;
 }
 
 void layout_workspace_set_align(struct sway_workspace *workspace, enum sway_layout_align align) {
@@ -1199,10 +1215,54 @@ static double natural_height_fraction(struct sway_workspace *workspace,
 	return fmin((height + 2 * workspace->gaps_inner) / workspace->height, 1.0);
 }
 
+// Size of a new top level. `width` and `height` are 0.0 for the default one
+static double new_width_fraction(struct sway_workspace *workspace,
+		struct sway_container *con, double width) {
+	width = width > 0.0 ? width : layout_get_default_width(workspace);
+	return width > 0.0 ? width : natural_width_fraction(workspace, con);
+}
+
+static double new_height_fraction(struct sway_workspace *workspace,
+		struct sway_container *con, double height) {
+	height = height > 0.0 ? height : layout_get_default_height(workspace);
+	return height > 0.0 ? height : natural_height_fraction(workspace, con);
+}
+
+static bool container_alone_in(struct sway_container *container,
+		struct sway_container *ancestor);
+
+static bool container_in_layout_or_split(struct sway_container *container) {
+	if (!container->pending.parent || !container->pending.workspace ||
+			container_is_floating_or_child(container)) {
+		return false;
+	}
+	return tiler_kind(container) != LAYOUT_NONE ||
+		(layout_container_is_split(container->pending.parent) &&
+		!container_alone_in(container, container_toplevel_ancestor(container)));
+}
+
+void layout_leave(struct sway_container *container, struct sway_workspace *workspace) {
+	if (!container_in_layout_or_split(container)) {
+		return;
+	}
+	container->width_fraction = new_width_fraction(workspace, container, 0.0);
+	container->height_fraction = new_height_fraction(workspace, container, 0.0);
+	container->toggle_size.state = TOGGLE_STATE_NONE;
+	// The container won't be placed in the layout, so save its preselect
+	// value for the next opening window
+	struct sway_tiler *tiler = &container_toplevel_ancestor(container)->tiler;
+	if (tiler->preselect == WLR_EDGE_NONE) {
+		tiler->preselect = container->tiler.used_preselect;
+	}
+	container->tiler.used_preselect = WLR_EDGE_NONE;
+}
+
 // Detach a container from its parent to move it, and returns its parent so it
 // can be reaped later on.
-static struct sway_container *move_detach(struct sway_container *container) {
+static struct sway_container *move_detach(struct sway_container *container,
+		struct sway_workspace *workspace) {
 	struct sway_container *parent = container->pending.parent;
+	layout_leave(container, workspace);
 	if (layout_container_is_split(parent)) {
 		container->toggle_size.state = TOGGLE_STATE_NONE;
 	}
@@ -1297,6 +1357,29 @@ static struct sway_container *workspace_get_active(struct sway_workspace *worksp
 	return active;
 }
 
+void layout_toplevel_set_kind(struct sway_container *column, enum sway_layout_kind kind) {
+	struct sway_workspace *workspace = column->pending.workspace;
+	const struct sway_layout_options *options = &config->layout_options[kind];
+	list_t *children = column->pending.children;
+	column->width_fraction = new_width_fraction(workspace, children->items[0], options->width);
+	column->height_fraction = new_height_fraction(workspace, children->items[0], options->height);
+	column->toggle_size.state = TOGGLE_STATE_NONE;
+	for (int i = 0; i < children->length; ++i) {
+		struct sway_container *child = children->items[i];
+		child->width_fraction = column->width_fraction;
+		child->height_fraction = column->height_fraction;
+		child->toggle_size.state = TOGGLE_STATE_NONE;
+	}
+	tiler_init(column, kind);
+}
+
+void layout_toplevel_set_default_kind(struct sway_container *column) {
+	const enum sway_layout_kind kind = layout_modifiers_get_layout(column->pending.workspace);
+	if (kind != LAYOUT_NONE) {
+		layout_toplevel_set_kind(column, kind);
+	}
+}
+
 static void layout_workspace_add_view(struct sway_workspace *workspace, struct sway_container *active, struct sway_container *view,
 			enum sway_layout_insert pos) {
 	int idx;
@@ -1313,12 +1396,16 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 	struct sway_container *parent = layout_wrap_into_container(view, mode);
 	struct wlr_fbox viewport;
 	layout_workspace_box(workspace, &viewport);
+	const enum sway_layout_kind kind = layout_modifiers_get_layout(workspace);
+	if (kind != LAYOUT_NONE) {
+		// Use the size of the layout, instead of the window's
+		view->width_fraction = view->height_fraction = 0.0;
+		view->toggle_size.state = parent->toggle_size.state = TOGGLE_STATE_NONE;
+	}
 	// Set the container and view width/height
 	if (view->width_fraction <= 0.0) {
-		double default_width = layout_get_default_width(workspace);
-		if (default_width == 0.0) {
-			default_width = natural_width_fraction(workspace, view);
-		}
+		double default_width = new_width_fraction(workspace, view,
+			config->layout_options[kind].width);
 		if (layout == L_HORIZ) {
 			set_initial_width_fraction(workspace, view, active, workspace->tiling, default_width);
 		} else {
@@ -1332,10 +1419,8 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 	}
 	parent->width_fraction = view->width_fraction;
 	if (view->height_fraction <= 0.0) {
-		double default_height = layout_get_default_height(workspace);
-		if (default_height == 0.0) {
-			default_height = natural_height_fraction(workspace, view);
-		}
+		double default_height = new_height_fraction(workspace, view,
+			config->layout_options[kind].height);
 		if (layout == L_VERT) {
 			set_initial_height_fraction(workspace, view, active, workspace->tiling, default_height);
 		} else {
@@ -1355,20 +1440,35 @@ static void layout_workspace_add_view(struct sway_workspace *workspace, struct s
 		view->pending.x = parent->pending.x;
 		view->pending.y = parent->pending.y;
 	}
+	tiler_init(parent, kind);
+}
+
+// Add `view` next to `active`, or into its layout
+static void layout_enter(struct sway_container *active, struct sway_container *view,
+		enum sway_layout_insert pos) {
+	if (tiler_is_auto(active)) {
+		tiler_add(active, view);
+		return;
+	}
+	if (tiler_kind(active) != LAYOUT_NONE && !layout_container_is_split(active->pending.parent)) {
+		active = container_get_active_container(active);
+	}
+	layout_container_add_view(active, view, pos);
 }
 
 // Layout API
 void layout_add_view(struct sway_workspace *workspace, struct sway_container *active, struct sway_container *view) {
 	enum sway_layout_insert pos = layout_modifiers_get_insert(workspace);
 	enum sway_container_layout mode = layout_modifiers_get_mode(workspace);
-	const bool captured = active && layout_container_is_split(active->pending.parent);
+	const bool captured = active && active->pending.parent &&
+		(layout_container_is_split(active->pending.parent) || tiler_kind(active) != LAYOUT_NONE);
 	if (!captured && (layout_get_type(workspace) == mode || workspace->tiling->length == 0)) {
 		layout_workspace_add_view(workspace, active, view, pos);
 	} else {
 		if (!active && workspace->tiling->length > 0) {
 			active = workspace->tiling->items[workspace->tiling->length - 1];
 		}
-		layout_container_add_view(active, view, pos);
+		layout_enter(active, view, pos);
 	}
 }
 
@@ -1392,20 +1492,35 @@ static void transpose_for_workspace(struct sway_container *container,
 	}
 }
 
-static bool container_alone_in(struct sway_container *container,
-		struct sway_container *ancestor);
+static bool opens_in_layout(struct sway_workspace *workspace, struct sway_container *active) {
+	return layout_modifiers_get_layout(workspace) != LAYOUT_NONE ||
+		(active && tiler_kind(active) != LAYOUT_NONE);
+}
+
+static bool mode_chooses_column(struct sway_container *container) {
+	struct sway_workspace *workspace = container->pending.workspace;
+	struct sway_container *column = container_toplevel_ancestor(container);
+	return workspace && tiler_kind(column) == LAYOUT_NONE &&
+		layout_get_type(workspace) == layout_modifiers_get_mode(workspace) &&
+		(container_alone_in(container, column) || (container->view && container->pending.parent == column));
+}
 
 void layout_move_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace) {
 	struct sway_workspace *old_ws = container->pending.workspace;
+	tiler_hold();
 	// Remove container from old_ws, updating the active if any
 	// If we are in layout mode equal to the layout type, we move its whole top level,
 	// otherwise, we extract the container and add it to the other workspace,
 	// inserting it next to the active container (if any), or creating a new top level
-	enum sway_container_layout mode = layout_modifiers_get_mode(old_ws);
 	struct sway_container *column = container_toplevel_ancestor(container);
-	bool whole = column == container || layout_get_type(old_ws) == mode;
-	if (container->view && !container->current.workspace) {
-		whole = whole && container_alone_in(container, column);
+	struct sway_container *active = seat_get_focus_inactive_tiling(input_manager_current_seat(), workspace);
+	const bool alone = container_alone_in(container, column);
+	bool whole = column == container || mode_chooses_column(container) ||
+		(alone && tiler_kind(column) != LAYOUT_NONE);
+	const bool opening = container->view && !container->current.workspace;
+	if (opening) {
+		// A rule is moving an opening window,
+		whole = whole && alone && tiler_kind(column) == LAYOUT_NONE && !opens_in_layout(workspace, active);
 	}
 	if (whole) {
 		// Move the whole column
@@ -1418,12 +1533,14 @@ void layout_move_container_to_workspace(struct sway_container *container, struct
 		node_set_dirty(&column->node);
 	} else {
 		// Move only the container, next to the active one of the workspace
-		container_reap_empty(move_detach(container));
-		struct sway_seat *seat = input_manager_current_seat();
-		layout_add_view(workspace, seat_get_focus_inactive_tiling(seat, workspace),
-			container);
+		container_reap_empty(move_detach(container, workspace));
+		layout_add_view(workspace, active, container);
+		if (!opening) {
+			tiler_placed(container);
+		}
 		node_set_dirty(&container->node);
 	}
+	tiler_release();
 	workspace_update_representation(workspace);
 	node_set_dirty(&workspace->node);
 }
@@ -1441,6 +1558,7 @@ static void toggle_targets_apply(struct sway_container *container, double width,
 		double height, enum sway_operation op);
 static void toggle_targets_override(struct sway_container *container,
 		double width, double height);
+static void toggle_size_disable(struct sway_container *container);
 
 // Dragging
 
@@ -1471,22 +1589,24 @@ static void drag_parent_container_to_workspace(struct sway_container *container,
 // insertion mode. Columns move as they are. Other containers leave their
 // parent -unless they are the only child of the column- for a new column.
 void layout_drag_container_to_workspace(struct sway_container *container, struct sway_workspace *workspace) {
+	const struct sway_layout_move move = layout_move_begin(container);
 	struct sway_container *column = container_toplevel_ancestor(container);
 	struct sway_workspace *old_workspace = container->pending.workspace;
 	if (column == container) {
 		drag_parent_container_to_workspace(container, workspace);
-	} else if (container->pending.parent == column &&
-			column->pending.children->length == 1) {
+	} else if (container_alone_in(container, column)) {
 		drag_parent_container_to_workspace(column, workspace);
 	} else {
-		container_reap_empty(move_detach(container));
+		container_reap_empty(move_detach(container, workspace));
 		if (!column->node.destroying) {
 			apply_container_sizes(column, layout_toggle_size_width_fraction(workspace),
 				layout_toggle_size_height_fraction(workspace), OPERATION_UNFOCUS);
 		}
 		// Create a new column for the extracted container
-		drag_parent_container_to_workspace(layout_wrap_into_container(container,
-			layout_get_type(workspace) == L_HORIZ ? L_VERT : L_HORIZ), workspace);
+		struct sway_container *new_column = layout_wrap_into_container(container,
+			layout_get_type(workspace) == L_HORIZ ? L_VERT : L_HORIZ);
+		drag_parent_container_to_workspace(new_column, workspace);
+		layout_toplevel_set_default_kind(new_column);
 		if (old_workspace != workspace && !old_workspace->node.destroying) {
 			arrange_workspace(old_workspace);
 		}
@@ -1494,6 +1614,7 @@ void layout_drag_container_to_workspace(struct sway_container *container, struct
 	apply_container_sizes(container, layout_toggle_size_width_fraction(workspace),
 		layout_toggle_size_height_fraction(workspace), OPERATION_FOCUS);
 	layout_maximize_if_single(workspace);
+	layout_move_end(&move);
 }
 
 // Move a top level next to the top level `target`
@@ -1523,6 +1644,7 @@ static void swap_containers(struct sway_container *container, struct sway_contai
 	struct sway_container *tparent = target->pending.parent;
 	struct sway_workspace *cworkspace = container->pending.workspace;
 	struct sway_workspace *tworkspace = target->pending.workspace;
+	tiler_swap_state(container, target);
 	list_t *csiblings = container_get_siblings(container);
 	list_t *tsiblings = container_get_siblings(target);
 	int cidx = list_find(csiblings, container);
@@ -1537,8 +1659,8 @@ static void swap_containers(struct sway_container *container, struct sway_contai
 		}
 		return;
 	}
-	move_detach(container);
-	move_detach(target);
+	move_detach(container, tworkspace);
+	move_detach(target, cworkspace);
 	if (!cparent) {
 		transpose_for_workspace(container, cworkspace, tworkspace);
 		transpose_for_workspace(target, tworkspace, cworkspace);
@@ -1547,6 +1669,27 @@ static void swap_containers(struct sway_container *container, struct sway_contai
 	insert_container(container, tparent, tworkspace, tidx);
 	split_adopt(target);
 	split_adopt(container);
+}
+
+static void exchange_places(struct sway_container *container, struct sway_container *target) {
+	tiler_keep_root(container);
+	if (container_toplevel_ancestor(container) != container_toplevel_ancestor(target) ||
+			tiler_kind(container) == LAYOUT_NONE) {
+		toggle_size_disable(container);
+		toggle_size_disable(target);
+	}
+	if (container->pending.workspace == target->pending.workspace) {
+		tiler_exchange(container, target);
+		return;
+	}
+	const double width = container->width_fraction, height = container->height_fraction;
+	const double target_width = target->width_fraction;
+	const double target_height = target->height_fraction;
+	swap_containers(container, target);
+	container->width_fraction = target_width;
+	container->height_fraction = target_height;
+	target->width_fraction = width;
+	target->height_fraction = height;
 }
 
 // Move the children of a top level into the top level target, before or after its
@@ -1579,7 +1722,7 @@ static void insert_container_relative(struct sway_container *container,
 		container_add_sibling(target, container, after);
 		return;
 	}
-	struct sway_container *parent = move_detach(container);
+	struct sway_container *parent = move_detach(container, target->pending.workspace);
 	container_add_sibling(target, container, after);
 	split_adopt(container);
 	container_reap_empty(parent);
@@ -1590,7 +1733,7 @@ static void insert_container_relative(struct sway_container *container,
 static void split_relative(struct sway_container *container,
 		struct sway_container *target, enum sway_container_layout layout,
 		bool after) {
-	struct sway_container *parent = move_detach(container);
+	struct sway_container *parent = move_detach(container, target->pending.workspace);
 	container_split(target, layout);
 	container_add_sibling(target, container, after);
 	split_adopt(container);
@@ -1600,9 +1743,10 @@ static void split_relative(struct sway_container *container,
 // Extract a container from its parent for a new top level next to `column`
 static void move_to_new_column(struct sway_container *container,
 		struct sway_container *column, bool after) {
-	struct sway_container *old_parent = move_detach(container);
+	struct sway_container *old_parent = move_detach(container, column->pending.workspace);
 	container = layout_wrap_into_container(container, column->pending.layout);
 	container_add_sibling(column, container, after);
+	layout_toplevel_set_default_kind(container);
 	node_set_dirty(&container->node);
 	container_reap_empty(old_parent);
 }
@@ -1626,6 +1770,7 @@ void layout_drag_container_to_container(struct sway_container *container, struct
 		edge == WLR_EDGE_TOP || edge == WLR_EDGE_BOTTOM :
 		edge == WLR_EDGE_LEFT || edge == WLR_EDGE_RIGHT;
 	const bool after = edge == WLR_EDGE_BOTTOM || edge == WLR_EDGE_RIGHT;
+	struct sway_layout_move move = layout_move_begin(container);
 	if (!container->pending.parent) {
 		target = container_toplevel_ancestor(target);
 		if (container == target) {
@@ -1633,6 +1778,13 @@ void layout_drag_container_to_container(struct sway_container *container, struct
 		}
 		if (edge == WLR_EDGE_NONE) {
 			swap_containers(container, target);
+		} else if (along && tiler_is_auto(target)) {
+			move_detach(container, workspace);
+			tiler_drop(container_get_active_container(target), container, edge);
+		} else if (along && (tiler_kind(container) != LAYOUT_NONE ||
+				tiler_kind(target) != LAYOUT_NONE)) {
+			move_detach(container, workspace);
+			layout_enter(target, container, after ? INSERT_AFTER : INSERT_BEFORE);
 		} else if (along) {
 			insert_children_relative(container, target,
 				after ? target->pending.children->length : 0);
@@ -1645,17 +1797,33 @@ void layout_drag_container_to_container(struct sway_container *container, struct
 			return;
 		}
 		struct sway_container *sibling = layout_drop_sibling(target, edge);
-		if (edge == WLR_EDGE_NONE) {
+		struct sway_container *column = container_toplevel_ancestor(container);
+		if (tiler_kind(target) != LAYOUT_NONE && !sibling->view && sibling->pending.parent &&
+				layout_container_is_toplevel(sibling->pending.parent)) {
+			list_t *children = sibling->pending.children;
+			sibling = children->items[after ? children->length - 1 : 0];
+		}
+		if (edge == WLR_EDGE_NONE && (container_in_layout_or_split(container) || container_in_layout_or_split(target))) {
+			exchange_places(container, target);
+			move.column_child = NULL; // the space is already shared
+		} else if (edge == WLR_EDGE_NONE) {
 			swap_containers(container, target);
+		} else if (tiler_is_auto(target)) {
+			container_reap_empty(move_detach(container, workspace));
+			tiler_drop(target, container, edge);
 		} else if (split) {
 			split_relative(container, target, edge == WLR_EDGE_LEFT ||
 				edge == WLR_EDGE_RIGHT ? L_HORIZ : L_VERT, after);
+		} else if (layout_container_is_toplevel(sibling) && sibling != column &&
+				tiler_kind(column) != LAYOUT_NONE && container_alone_in(container, column)) {
+			move_toplevel_relative(column, sibling, after);
 		} else if (layout_container_is_toplevel(sibling)) {
 			move_to_new_column(container, sibling, after);
-		} else {
+		} else if (sibling != container) {
 			insert_container_relative(container, sibling, after);
 		}
 	}
+	layout_move_end(&move);
 	arrange_workspace(workspace);
 	workspace_update_representation(workspace);
 	node_set_dirty(&workspace->node);
@@ -1713,23 +1881,159 @@ static struct sway_container *layer_container_detach(struct sway_container *chil
 	return new_parent;
 }
 
-// Inserts a top level orphan container (view) into a container
+// Inserts a top level orphan container into a container
 static void layout_insert_into_container(struct sway_container *parent, struct sway_container *child, int idx) {
-	container_insert_update_parent_fullscreen_layout(parent, child);
-	list_insert(parent->pending.children, idx, child);
-	child->pending.parent = parent;
-	child->pending.workspace = parent->pending.workspace;
+	container_insert_child(parent, child, idx);
 	parent->current.focused_inactive_child = child;
 	parent->pending.focused_inactive_child = child;
-	container_update_representation(parent);
 	node_set_dirty(&child->node);
 	node_set_dirty(&parent->node);
+}
+
+static struct sway_container *next_column(struct sway_container *column, enum sway_layout_direction dir) {
+	struct sway_workspace *workspace = column->pending.workspace;
+	if (!workspace || container_is_floating(column) || dir == DIR_BEGIN || dir == DIR_END) {
+		return NULL;
+	}
+	const int index = list_find(workspace->tiling, column) +
+		(dir == DIR_RIGHT || dir == DIR_DOWN ? 1 : -1);
+	return index >= 0 && index < workspace->tiling->length ?
+		workspace->tiling->items[index] : NULL;
+}
+
+static bool nomode_crosses_layouts(struct sway_container *container, enum sway_layout_direction dir) {
+	struct sway_container *column = container_toplevel_ancestor(container);
+	struct sway_container *next = next_column(column, dir);
+	return tiler_kind(container) != LAYOUT_NONE ||
+		(next && tiler_kind(next) != LAYOUT_NONE && container_alone_in(container, column));
+}
+
+bool layout_nomode_moves_all(struct sway_container *container, enum sway_layout_direction dir) {
+	return (container->pending.parent && !container_is_floating_or_child(container)) ||
+		nomode_crosses_layouts(container, dir);
+}
+
+static double container_get_axis_fraction(struct sway_container *container,
+		enum sway_layout_axis axis);
+static void container_set_axis_fraction(struct sway_container *container,
+		enum sway_layout_axis axis, double fraction);
+static enum sway_layout_axis container_axis(struct sway_container *container);
+
+struct sway_layout_move layout_move_begin(struct sway_container *container) {
+	struct sway_container *column = container_toplevel_ancestor(container);
+	// The user can split a splitv or splith layout, but not its root
+	const bool manual = tiler_kind(container) == LAYOUT_NONE ||
+		(!tiler_is_auto(container) && !container_alone_in(container, column));
+	struct sway_container *child = layout_container_get_toplevel_child(container);
+	const enum sway_layout_axis axis = container_axis(column);
+	return (struct sway_layout_move){
+		.column = column,
+		.container = container,
+		.container_size = container_get_axis_fraction(container, axis),
+		.manual = manual,
+		.column_child = child,
+		.column_child_size = child ? container_get_axis_fraction(child, axis) : 0.0,
+	};
+}
+
+static void share_space(const struct sway_layout_move *move) {
+	// `move->container` is still in the same column
+	struct sway_container *container = move->container, *child = move->column_child;
+	const enum sway_layout_axis axis = container_axis(move->column);
+	struct sway_container *new_child = layout_container_get_toplevel_child(container);
+	if (child != container && new_child == container) {
+		const double taken = child->node.destroying ? move->column_child_size :
+			move->container_size > 0.0 && move->container_size < 0.999 * move->column_child_size ? move->container_size :
+			0.5 * move->column_child_size;
+		if (!child->node.destroying) {
+			container_set_axis_fraction(child, axis, move->column_child_size - taken);
+		}
+		container->width_fraction = move->column->width_fraction;
+		container->height_fraction = move->column->height_fraction;
+		container_set_axis_fraction(container, axis, taken);
+	} else if (child == container && new_child && new_child != container) {
+		const double new_size = container_get_axis_fraction(new_child, axis);
+		if (new_size < 1.0) {
+			container_set_axis_fraction(new_child, axis, fmin(1.0, new_size + move->column_child_size));
+		}
+	}
+}
+
+void layout_move_end(const struct sway_layout_move *move) {
+	struct sway_container *group = move->container;
+	struct sway_container *column = container_toplevel_ancestor(group);
+	const enum sway_layout_kind kind = tiler_kind(column);
+	if (column == move->column) {
+		if (move->column_child && !column->node.destroying && kind == LAYOUT_NONE) {
+			share_space(move);
+		}
+		return;
+	} else if (group->view || !column->pending.workspace || container_is_floating(column) ||
+			(kind == LAYOUT_NONE && move->manual)) {
+		return;
+	}
+	struct sway_seat *seat = input_manager_current_seat();
+	const bool focused = seat_get_focused_container(seat) == group;
+	const bool alone = container_alone_in(group, column);
+	struct sway_container *window = seat_get_focus_inactive_view(seat, &group->node);
+	tiler_settle(group);
+	if (focused) {
+		seat_set_focus_container(seat, window);
+		if (alone) {
+			seat_set_focus_container(seat, column);
+		}
+	}
+}
+
+static bool layout_move_container_mode(struct sway_container *container, enum sway_layout_direction dir);
+
+static bool move_between_layouts(struct sway_container *container, enum sway_layout_direction dir) {
+	struct sway_workspace *workspace = container->pending.workspace;
+	struct sway_container *column = container_toplevel_ancestor(container);
+	const bool to_end = dir == DIR_BEGIN || dir == DIR_END;
+	if (!container_alone_in(container, column)) {
+		if (to_end || need_to_detach(layout_get_type(workspace), dir)) {
+			// There are no columns in that direction
+			return layout_move_container_mode(container, dir);
+		}
+		move_to_new_column(container, column, dir == DIR_RIGHT || dir == DIR_DOWN);
+		apply_container_sizes(column, layout_toggle_size_width_fraction(workspace),
+			layout_toggle_size_height_fraction(workspace), OPERATION_UNFOCUS);
+		apply_container_sizes(container_toplevel_ancestor(container),
+			layout_toggle_size_width_fraction(workspace),
+			layout_toggle_size_height_fraction(workspace), OPERATION_FOCUS);
+		layout_maximize_if_single(workspace);
+		return true;
+	}
+	list_t *columns = workspace->tiling;
+	struct sway_container *next = to_end ?
+		columns->items[dir == DIR_BEGIN ? 0 : columns->length - 1] : next_column(column, dir);
+	if (!next || next == column) {
+		return false;
+	} else if (to_end) {
+		swap_containers(column, next);
+		return true;
+	}
+	struct sway_container *parent = move_detach(container, workspace);
+	layout_enter(next, container, layout_modifiers_get_insert(workspace));
+	tiler_placed(container);
+	if (parent) {
+		container_reap_empty(parent);
+	}
+	apply_container_sizes(next, layout_toggle_size_width_fraction(workspace),
+		layout_toggle_size_height_fraction(workspace), OPERATION_FOCUS);
+	layout_maximize_if_single(workspace);
+	return true;
 }
 
 static bool layout_move_container_nomode(struct sway_container *container, enum sway_layout_direction dir) {
 	// Don't allow containers to move out of their fullscreen or floating parent
 	if (container->pending.fullscreen_mode || container_is_floating(container)) {
 		return false;
+	}
+
+	if (nomode_crosses_layouts(container, dir)) {
+		return move_between_layouts(container, dir);
 	}
 
 	struct sway_workspace *workspace = container->pending.workspace;
@@ -1760,7 +2064,7 @@ static bool layout_move_container_nomode(struct sway_container *container, enum 
 	if (child != container) {
 		// Out of its splits, next to the one it leaves
 		const bool after = dir == DIR_RIGHT || dir == DIR_DOWN || dir == DIR_END;
-		struct sway_container *old_parent = move_detach(container);
+		struct sway_container *old_parent = move_detach(container, workspace);
 		container_insert_child(parent, container,
 			list_find(parent->pending.children, child) + after);
 		split_adopt(container);
@@ -1790,6 +2094,7 @@ static bool layout_move_container_nomode(struct sway_container *container, enum 
 			container = layer_container_detach(container);
 			children = workspace->tiling;
 			list_insert(children, new_index, container);
+			layout_toplevel_set_default_kind(container);
 			node_set_dirty(&workspace->node);
 			apply_container_sizes(parent, layout_toggle_size_width_fraction(workspace),
 				layout_toggle_size_height_fraction(workspace), OPERATION_UNFOCUS);
@@ -1838,6 +2143,11 @@ static bool layout_move_container_nomode(struct sway_container *container, enum 
 
 // Moves to the beginning or end of the parent laid out like the mode
 static bool move_container_to_end(struct sway_container *container, enum sway_layout_direction dir) {
+	const enum sway_layout_kind kind = tiler_kind(container);
+	if (kind == LAYOUT_MASTER && container->pending.parent &&
+			!container_alone_in(container, container_toplevel_ancestor(container))) {
+		return tiler_move_to_end(container, dir == DIR_BEGIN);
+	}
 	// Look for a suitable ancestor of the container to move within
 	struct sway_container *current = container;
 
@@ -1853,10 +2163,10 @@ static bool move_container_to_end(struct sway_container *container, enum sway_la
 		list_t *siblings = container_get_siblings(current);
 
 		// We move the container within this container if the layout mode is the
-		// same as the container's
+		// same as the container's, or in its split if it is in a layout
 		struct sway_workspace *workspace = config->handler_context.workspace;
 		enum sway_container_layout mode = layout_modifiers_get_mode(workspace);
-		if (mode == parent_layout && siblings->length > 1) {
+		if ((mode == parent_layout || kind != LAYOUT_NONE) && siblings->length > 1) {
 			int desired = dir == DIR_BEGIN ? 0 : siblings->length - 1;
 			list_del(siblings, idx);
 			list_insert(siblings, desired, current);
@@ -1891,7 +2201,7 @@ static bool container_alone_in(struct sway_container *container,
 // in a top level, the size of the top level across it
 static void move_to(struct sway_container *container, struct sway_container *parent,
 		int index) {
-	struct sway_container *old_parent = move_detach(container);
+	struct sway_container *old_parent = move_detach(container, parent->pending.workspace);
 	container_insert_child(parent, container, index);
 	split_adopt(container);
 	if (layout_container_is_toplevel(parent)) {
@@ -1963,13 +2273,19 @@ static bool move_in_direction(struct sway_container *container,
 					return false;
 				}
 				swap_containers(current, target);
-			} else if (!along) {
+			} else if (!along || tiler_kind(current) != LAYOUT_NONE) {
+				// Only `nomode` takes a container out of a layout
 				return false;
 			} else {
 				move_to_new_column(container, current, forward);
 			}
 		} else if (!along || (current == container && !target)) {
 			continue;
+		} else if (!target && (tiler_is_auto(current) ||
+				(tiler_kind(current) != LAYOUT_NONE && !parent->pending.parent))) {
+			continue; // the edge of the layout
+		} else if (tiler_is_auto(current)) {
+			return tiler_move(container, target);
 		} else if (target) {
 			move_into(container, target, dir);
 		} else {
@@ -1997,40 +2313,11 @@ static bool layout_move_container_mode(struct sway_container *container, enum sw
 	return moved;
 }
 
-static double container_axis_fraction(struct sway_container *container,
-		enum sway_layout_axis axis);
-static void container_set_axis_fraction(struct sway_container *container,
-		enum sway_layout_axis axis, double fraction);
-static enum sway_layout_axis container_axis(struct sway_container *container);
-
 bool layout_move_container(struct sway_container *container, enum sway_layout_direction dir, bool nomode) {
-	struct sway_container *child = layout_container_get_toplevel_child(container);
-	struct sway_container *column = child ? child->pending.parent : NULL;
-	const enum sway_layout_axis axis = child ? container_axis(column) : AXIS_VERTICAL;
-	const double child_size = child ? container_axis_fraction(child, axis) : 0.0;
-	const double size = child ? container_axis_fraction(container, axis) : 0.0;
-
+	tiler_hold();
 	const bool moved = nomode ? layout_move_container_nomode(container, dir) :
 		layout_move_container_mode(container, dir);
-
-	if (moved && child && !column->node.destroying &&
-			container_toplevel_ancestor(container) == column) {
-		struct sway_container *new_child = layout_container_get_toplevel_child(container);
-		if (child != container && new_child == container) {
-			const double taken = child->node.destroying ? child_size :
-				size < 0.999 * child_size ? size : 0.5 * child_size;
-			if (!child->node.destroying) {
-				container_set_axis_fraction(child, axis, child_size - taken);
-			}
-			container_set_axis_fraction(container, axis, taken);
-		} else if (child == container && new_child && new_child != container) {
-			const double new_size = container_axis_fraction(new_child, axis);
-			if (new_size < 1.0) {
-				container_set_axis_fraction(new_child, axis,
-					fmin(1.0, new_size + child_size));
-			}
-		}
-	}
+	tiler_release();
 	return moved;
 }
 
@@ -3495,12 +3782,31 @@ enum sway_layout_pin layout_pin_get_position(struct sway_workspace *workspace) {
 
 // Selection
 
-// Toggle a selection: depending on mode, chooses a top level or view container
+static bool selection_whole(struct sway_container *container);
+
+static void selection_set_window(struct sway_container *container, void *selected) {
+	if (container->view) {
+		layout_selection_set(container, *(bool *)selected);
+	}
+}
+
+// Toggle a selection: depending on the mode, a container or the whole column
 void layout_selection_toggle(struct sway_container *container) {
-	struct sway_workspace *workspace = container->pending.workspace;
-	if (workspace && container->pending.parent &&
-			layout_get_type(workspace) == layout_modifiers_get_mode(workspace)) {
+	if (mode_chooses_column(container)) {
 		container = container_toplevel_ancestor(container);
+	} else if (container_in_layout_or_split(container)) {
+		// If it is selected because of a parent, end the selection
+		for (struct sway_container *con = container; con; con = con->pending.parent) {
+			if (con->selected) {
+				container = con;
+			}
+		}
+	}
+	if (container->pending.parent && !container->view && tiler_is_auto(container)) {
+		// Its layout can change this split, so select the windows
+		bool selected = !selection_whole(container);
+		container_for_each_child(container, selection_set_window, &selected);
+		return;
 	}
 	container->selected = !container->selected;
 	node_set_dirty(&container->node);
@@ -3633,7 +3939,13 @@ bool layout_selection_move(struct sway_workspace *new_workspace) {
 		layout_modifiers_get_insert(new_workspace));
 	struct sway_container *focus = NULL;
 	struct sway_container *old_parent = NULL, *new_parent = NULL;
+	list_t *old_workspaces = create_list();
+	struct sway_layout_move *moves = calloc(selection->length, sizeof(*moves));
+	for (int i = 0; i < selection->length; ++i) {
+		moves[i] = layout_move_begin(selection->items[i]);
+	}
 
+	tiler_hold();
 	for (int i = 0; i < selection->length; ++i) {
 		struct sway_container *con = selection->items[i];
 		struct sway_workspace *workspace = con->pending.workspace;
@@ -3650,15 +3962,17 @@ bool layout_selection_move(struct sway_workspace *new_workspace) {
 			transpose_for_workspace(con, workspace, new_workspace);
 			workspace_insert_tiling_direct(new_workspace, con, index++);
 		} else if (con->pending.parent != old_parent) {
-			old_parent = move_detach(con);
+			old_parent = move_detach(con, new_workspace);
 			new_parent = layout_wrap_into_container(con, layout);
 			workspace_insert_tiling_direct(new_workspace, new_parent, index++);
+			layout_toplevel_set_default_kind(new_parent);
 		} else {
-			move_detach(con);
+			move_detach(con, new_workspace);
 			container_add_child(new_parent, con);
+			tiler_set_master(con, false);
 		}
 		if (!focus && !container_is_floating(con)) {
-			focus = con;
+			focus = container_get_active_container(con);
 		}
 		selection_moved(con, NULL);
 		container_for_each_child(con, selection_moved, NULL);
@@ -3671,8 +3985,21 @@ bool layout_selection_move(struct sway_workspace *new_workspace) {
 				arrange_workspace(workspace);
 				workspace_detect_urgent(workspace);
 			}
+			list_add(old_workspaces, workspace);
 		}
 	}
+	for (int i = 0; i < selection->length; ++i) {
+		layout_move_end(&moves[i]);
+	}
+	free(moves);
+	tiler_release();
+	for (int i = 0; i < old_workspaces->length; ++i) {
+		struct sway_workspace *workspace = old_workspaces->items[i];
+		if (!workspace->node.destroying) {
+			arrange_workspace(workspace);
+		}
+	}
+	list_free(old_workspaces);
 	if (!focus) {
 		focus = selection->items[0];
 	}
@@ -3992,6 +4319,14 @@ static void pop_sizes(struct sway_container *container) {
 	container->height_fraction = container->toggle_size.saved_height_fraction;
 	fit_arrange_fractions(container, AXIS_HORIZONTAL);
 	fit_arrange_fractions(container, AXIS_VERTICAL);
+}
+
+static void toggle_size_disable(struct sway_container *container) {
+	if (container->toggle_size.state == TOGGLE_STATE_TOGGLED ||
+			container->toggle_size.state == TOGGLE_STATE_TOGGLED_FORCED) {
+		pop_sizes(container);
+	}
+	container->toggle_size.state = TOGGLE_STATE_NONE;
 }
 
 static void set_sizes(struct sway_container *container, double width_fraction,
@@ -4399,6 +4734,7 @@ void layout_toggle_size(struct sway_workspace *workspace,
 }
 
 void layout_tiling_resize_callback(struct sway_container *container) {
+	tiler_resized(container);
 	apply_container_sizes(container, container->width_fraction,
 		container->height_fraction, OPERATION_RESIZE);
 
@@ -4862,7 +5198,7 @@ void layout_fit_size_container(struct sway_container *container,
 // Minimum width/height fraction for a container in fit mode
 static const double EPSILON = 0.001;
 
-static double container_axis_fraction(struct sway_container *container,
+static double container_get_axis_fraction(struct sway_container *container,
 		enum sway_layout_axis axis) {
 	return (axis & AXIS_HORIZONTAL) ? container->width_fraction :
 		container->height_fraction;
@@ -4932,7 +5268,7 @@ static void fit_arrange_fractions(struct sway_container *container,
 		return;
 	}
 	int nsiblings = children->length - 1;
-	double fraction = container_axis_fraction(container, axis);
+	double fraction = container_get_axis_fraction(container, axis);
 	if (nsiblings <= 0) {
 		container_set_axis_fraction(container, axis,
 			fmax(EPSILON, fmin(fraction, 1.0)));
@@ -4945,7 +5281,7 @@ static void fit_arrange_fractions(struct sway_container *container,
 	for (int i = 0; i < children->length; ++i) {
 		struct sway_container *child = children->items[i];
 		if (child != container) {
-			total += container_axis_fraction(child, axis);
+			total += container_get_axis_fraction(child, axis);
 		}
 	}
 	double scale;
@@ -4958,7 +5294,7 @@ static void fit_arrange_fractions(struct sway_container *container,
 		struct sway_container *child = children->items[i];
 		if (child != container) {
 			container_set_axis_fraction(child, axis,
-				fmaxf(EPSILON, container_axis_fraction(child, axis) * scale));
+				fmaxf(EPSILON, container_get_axis_fraction(child, axis) * scale));
 		}
 	}
 }
@@ -5003,7 +5339,7 @@ static double split_fraction(struct sway_container *parent,
 		enum sway_layout_axis axis) {
 	double total = 0.0;
 	for (int i = 0; i < parent->pending.children->length; ++i) {
-		total += container_axis_fraction(parent->pending.children->items[i], axis);
+		total += container_get_axis_fraction(parent->pending.children->items[i], axis);
 	}
 	return total;
 }
@@ -5011,6 +5347,10 @@ static double split_fraction(struct sway_container *parent,
 // The ancestor container that resizes when `container` is resized along `axis`
 static struct sway_container *resize_target(struct sway_container *container,
 		enum sway_layout_axis axis) {
+	if (layout_container_is_toplevel(container) && container_axis(container) == axis &&
+			tiler_kind(container) != LAYOUT_NONE) {
+		return container->pending.children->items[0];
+	}
 	for (struct sway_container *con = container; con; con = con->pending.parent) {
 		if (container_owns_size(con, axis)) {
 			const bool resizes = con == container ||
@@ -5036,7 +5376,7 @@ double layout_resize_get_fraction(struct sway_container *container,
 	const double total = container_owns_size(target, axis) ? 1.0 :
 		split_fraction(target->pending.parent, axis);
 	*size = total * (axis & AXIS_HORIZONTAL ? workspace->width : workspace->height);
-	return total > 0.0 ? container_axis_fraction(target, axis) / total : 0.0;
+	return total > 0.0 ? container_get_axis_fraction(target, axis) / total : 0.0;
 }
 
 // Set the share of `container` in its split along `axis`. None of its children
@@ -5058,11 +5398,11 @@ static bool split_set_share(struct sway_container *container,
 	double floors = 0.0;
 	for (int i = 0; i < children->length; ++i) {
 		if (children->items[i] != container) {
-			floors += fmin(container_axis_fraction(children->items[i], axis), min);
+			floors += fmin(container_get_axis_fraction(children->items[i], axis), min);
 		}
 	}
 	// Its limits, unless it is already beyond them
-	const double current = container_axis_fraction(container, axis);
+	const double current = container_get_axis_fraction(container, axis);
 	double fraction = share * total;
 	if (fraction > current) {
 		fraction = fmin(fraction, fmax(total - floors, current));
@@ -5078,7 +5418,7 @@ static bool split_set_share(struct sway_container *container,
 	for (int pass = 0; pass < children->length; ++pass) {
 		double rest = total - fraction, free = 0.0;
 		for (int i = 0; i < children->length; ++i) {
-			const double f = container_axis_fraction(children->items[i], axis);
+			const double f = container_get_axis_fraction(children->items[i], axis);
 			if (children->items[i] == container) {
 				continue;
 			} else if (f * scale < fmin(f, min)) {
@@ -5094,7 +5434,7 @@ static bool split_set_share(struct sway_container *container,
 		scale = next;
 	}
 	for (int i = 0; i < children->length; ++i) {
-		const double f = container_axis_fraction(children->items[i], axis);
+		const double f = container_get_axis_fraction(children->items[i], axis);
 		container_set_axis_fraction(children->items[i], axis,
 			children->items[i] == container ? fraction : fmax(f * scale, fmin(f, min)));
 	}
@@ -5110,13 +5450,13 @@ bool layout_resize_set_fraction(struct sway_container *container,
 	}
 	bool changed;
 	if (container_owns_size(target, axis)) {
-		const double old = container_axis_fraction(target, axis);
+		const double old = container_get_axis_fraction(target, axis);
 		layout_fit_set_fraction(target, axis, fraction);
-		changed = fabs(container_axis_fraction(target, axis) - old) > 1e-9;
+		changed = fabs(container_get_axis_fraction(target, axis) - old) > 1e-9;
 		if (layout_container_is_toplevel(target) && container_axis(target) != axis) {
 			for (int i = 0; i < target->pending.children->length; ++i) {
 				container_set_axis_fraction(target->pending.children->items[i], axis,
-					container_axis_fraction(target, axis));
+					container_get_axis_fraction(target, axis));
 			}
 		}
 	} else {

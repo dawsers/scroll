@@ -568,6 +568,7 @@ struct sway_config {
 	list_t *no_focus;
 	list_t *active_bar_modifiers;
 	struct sway_mode *current_mode;
+	bool mode_override;
 	struct bar_config *current_bar;
 	uint32_t floating_mod;
 	bool floating_mod_inverse;
@@ -579,6 +580,7 @@ struct sway_config {
 	char *floating_scroll_right_cmd;
 	enum sway_container_layout default_orientation;
 	enum sway_container_layout default_layout;
+	struct sway_layout_options layout_options[LAYOUT_COUNT];
 	char *font; // Used for IPC.
 	PangoFontDescription *font_description; // Used internally for rendering and validating.
 	int font_height;
@@ -601,6 +603,7 @@ struct sway_config {
 	enum focus_follows_mouse_mode focus_follows_mouse;
 	enum mouse_warping_mode mouse_warping;
 	enum focus_wrapping_mode focus_wrapping;
+	bool focus_layout;
 	bool workspace_switch_wrapping;
 	bool active;
 	bool failed;
@@ -871,6 +874,12 @@ bool binding_switch_compare(struct sway_switch_binding *binding_a,
 		struct sway_switch_binding *binding_b);
 
 struct sway_mode *mode_find(const char *name);
+
+/**
+ * A layout can have its own default binding mode. Call this function when
+ * focus or the layout configurations may have changed.
+ */
+void mode_update_default(void);
 
 struct sway_mode *mode_create(const char *name, bool pango);
 

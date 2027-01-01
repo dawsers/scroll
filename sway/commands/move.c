@@ -123,6 +123,12 @@ static void workspace_focus_fullscreen(struct sway_workspace *workspace) {
 	}
 }
 
+static void send_ipc_window_moved(struct sway_container *container, void *data) {
+	if (container->view) {
+		ipc_event_window(container, "move");
+	}
+}
+
 static void container_move_to_workspace(struct sway_container *container,
 		struct sway_workspace *workspace) {
 	if (container->scratchpad) {
@@ -158,9 +164,8 @@ static void container_move_to_workspace(struct sway_container *container,
 	} else {
 		layout_move_container_to_workspace(container, workspace);
 	}
-	if (container->view) {
-		ipc_event_window(container, "move");
-	}
+	send_ipc_window_moved(container, NULL);
+	container_for_each_child(container, send_ipc_window_moved, NULL);
 	workspace_detect_urgent(old_workspace);
 	workspace_detect_urgent(workspace);
 	workspace_focus_fullscreen(workspace);
@@ -232,13 +237,6 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 	struct sway_container *container = config->handler_context.container;
 	if (node->type == N_WORKSPACE) {
 		container = seat_get_focus_inactive_tiling(config->handler_context.seat, workspace);
-		if (!container) {
-			return cmd_results_new(CMD_INVALID,
-					"Need a container to move");
-		}
-	}
-	if (!container->view && !container_is_floating_or_child(container)) {
-		container = container_get_active_container(container);
 		if (!container) {
 			return cmd_results_new(CMD_INVALID,
 					"Need a container to move");
@@ -390,6 +388,7 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 		container_detach(container);
 		root_scratchpad_show(container);
 	}
+	const struct sway_layout_move move = layout_move_begin(container);
 	switch (destination->type) {
 	case N_WORKSPACE:
 		container_move_to_workspace(container, destination->sway_workspace);
@@ -429,7 +428,9 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 	}
 
 	// restore focus
-	if (focus == &container->node || (old_parent && focus == &old_parent->node)) {
+	if (focus == &container->node || (old_parent && focus == &old_parent->node) ||
+			(focus && focus->type == N_CONTAINER &&
+			container_has_ancestor(focus->sway_container, container))) {
 		focus = NULL;
 		if (old_parent != container->pending.parent) {
 			focus = seat_get_focus_inactive(seat, &old_parent->node);
@@ -450,6 +451,7 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 	} else if (old_ws) {
 		workspace_consider_destroy(old_ws);
 	}
+	layout_move_end(&move);
 
 	// arrange windows
 	if (root->fullscreen_global) {
@@ -543,7 +545,7 @@ static struct cmd_results *cmd_move_in_direction(
 				"Cannot move workspaces in a direction");
 	}
 
-	if (nomode) {
+	if (nomode && !layout_nomode_moves_all(container, direction)) {
 		container = container_get_active_container(container);
 		if (!container) {
 			return cmd_results_new(CMD_FAILURE,
@@ -580,6 +582,7 @@ static struct cmd_results *cmd_move_in_direction(
 	}
 	struct sway_workspace *old_ws = container->pending.workspace;
 	struct sway_container *old_parent = container->pending.parent;
+	const struct sway_layout_move move = layout_move_begin(container);
 
 	if (!container_move_in_direction(container, direction, nomode)) {
 		// Container didn't move
@@ -594,6 +597,8 @@ static struct cmd_results *cmd_move_in_direction(
 	}
 
 	struct sway_workspace *new_ws = container->pending.workspace;
+	container_for_each_child(container, send_ipc_window_moved, NULL);
+	layout_move_end(&move);
 
 	if (root->fullscreen_global) {
 		arrange_root();

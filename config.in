@@ -72,8 +72,8 @@ default_border pixel 2
 gaps inner 4
 gaps outer 20
 client.focused #15439e #4b4b4b #e0e0e0 #2e9ef4 #15439e
-client.focused_inactive #595959 #3b3b3b #e0e0e0 #2e9ef4 #595959
-client.unfocused #595959 #1b1b1b #e0e0e0 #2e9ef4 #595959
+client.focused_inactive #595959 #1b1b1b #e0e0e0 #2e9ef4 #595959
+client.unfocused #292929 #0b0b0b #b0b0b0 #006ec4 #292929
 
 # titlebar_border_radius 8
 # default_decoration border_radius 0 shadow false shadow_dynamic false shadow_size 40 shadow_blur 30 shadow_offset 40 40 shadow_color #00000070 dim false dim_color #00000040 blur false blur_passes 3 blur_size 2
@@ -128,7 +128,7 @@ layout_heights [0.33333333 0.5 0.666666667 1.0]
 animations {
     enabled yes
     crossfade yes
-    default yes 300 var 3 [ 0.215 0.61 0.355 1 ]
+    default yes spring 70 15
     window_open yes 300 var 3 [ 0 0 1 1 ]
     window_move yes 300 var 3 [ 0.215 0.61 0.355 1 ] off 0.05 6 [0 0.6 0.4 0 1 0 0.4 -0.6 1 -0.6]
     window_size yes spring 500 1
@@ -194,6 +194,14 @@ animations {
     # Focus parent/child
     bindsym $mod+p focus parent
     bindsym $mod+Shift+p focus child
+    bindsym $mod+Ctrl+p focus top_level
+    bindsym $mod+Ctrl+Shift+p focus window
+
+    # Opacity
+    bindsym $mod+o opacity minus 0.1
+    bindsym $mod+Shift+o opacity plus 0.1
+    bindsym $mod+Ctrl+o opacity set 1.0
+
 #
 # Moving around:
 #
@@ -404,6 +412,76 @@ bindsym  $mod+Shift+slash mode "filter"
     # Toggle layout type (h<->v)
     bindsym $mod+Shift+y layout_transpose
 
+    #
+    # Layouts of columns/rows
+    #
+    mode "layout" {
+        # Set the layout
+        bindsym n layout none; mode default
+        bindsym v layout splitv; mode default
+        bindsym h layout splith; mode default
+        bindsym m layout master; mode default
+        bindsym d layout dwindle; mode default
+    
+        # Convert to layout
+        bindsym Shift+n layout convert none; mode default
+        bindsym Shift+v layout convert splitv; mode default
+        bindsym Shift+h layout convert splith; mode default
+        bindsym Shift+m layout convert master; mode default
+        bindsym Shift+d layout convert dwindle; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    bindsym $mod+Ctrl+y mode "layout"
+    
+    # These modes replace the default one while a window in their layout has focus
+    mode "master" {
+        import default
+        bindsym $mod+i layout master add
+        bindsym $mod+Shift+i layout master remove
+        bindsym $mod+o layout master swap
+        bindsym $mod+Shift+o layout master focus
+        bindsym $mod+n layout master roll next
+        bindsym $mod+Shift+n layout master roll prev
+        bindsym $mod+u layout master orientation next
+        bindsym $mod+Shift+u layout master orientation prev
+        bindsym $mod+Ctrl+u mode "master_orientation"
+    }
+    
+    mode "master_orientation" {
+        bindsym $left layout master orientation left; mode default
+        bindsym $right layout master orientation right; mode default
+        bindsym $up layout master orientation top; mode default
+        bindsym $down layout master orientation bottom; mode default
+        bindsym c layout master orientation center; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    mode "dwindle" {
+        import default
+        bindsym $mod+s layout dwindle toggle
+        bindsym $mod+o layout dwindle swap
+        bindsym $mod+i mode "dwindle_preselect"
+    }
+    
+    mode "dwindle_preselect" {
+        bindsym $left layout dwindle preselect left; mode default
+        bindsym $right layout dwindle preselect right; mode default
+        bindsym $up layout dwindle preselect up; mode default
+        bindsym $down layout dwindle preselect down; mode default
+        # Forget it
+        bindsym n layout dwindle preselect none; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    layout_options master mode "master"
+    layout_options dwindle mode "dwindle"
+    
     # Float a window
     bindsym $mod+Shift+f floating toggle
 

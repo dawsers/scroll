@@ -20,6 +20,7 @@
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/node.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/virtual_output.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
@@ -306,6 +307,11 @@ void container_update(struct sway_container *con) {
 				mode = parent->pending.layout;
 			}
 			enum sway_layout_insert insert = layout_modifiers_get_insert(workspace);
+			if (con->view && tiler_is_auto(con)) {
+				const enum wlr_edges edge = tiler_next_edge(con);
+				mode = edge & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT) ? L_HORIZ : L_VERT;
+				insert = edge & (WLR_EDGE_LEFT | WLR_EDGE_TOP) ? INSERT_BEFORE : INSERT_AFTER;
+			}
 			switch (insert) {
 			case INSERT_BEFORE:
 			case INSERT_BEGINNING:
@@ -1111,6 +1117,7 @@ void container_set_floating(struct sway_container *container, bool enable) {
 		if (old_parent && layout_selection_enabled(old_parent)) {
 			layout_selection_set(container, true);
 		}
+		layout_leave(container, workspace);
 		container_detach(container);
 		workspace_add_floating(workspace, container);
 		if (container->view) {
@@ -1165,6 +1172,7 @@ void container_set_floating(struct sway_container *container, bool enable) {
 		struct sway_container *reference =
 			seat_get_focus_inactive_tiling(seat, workspace);
 		layout_add_view(workspace, reference, container);
+		tiler_placed(container);
 		if (container->view) {
 			view_set_tiled(container->view, true);
 			if (container->view->using_csd) {
@@ -2216,6 +2224,10 @@ void container_replace(struct sway_container *container,
 		replacement->width_fraction = width_fraction;
 		replacement->height_fraction = height_fraction;
 		replacement->toggle_size = container->toggle_size;
+		if (!replacement->pending.parent) {
+			replacement->tiler = container->tiler;
+			container->tiler.kind = LAYOUT_UNSET;
+		}
 		container->toggle_size.state = TOGGLE_STATE_NONE;
 		if (workspace && workspace->layout.pin.container == container) {
 			workspace->layout.pin.container = replacement;
@@ -2305,6 +2317,9 @@ struct sway_container *container_split(struct sway_container *child,
 
 void container_flatten(struct sway_container *container) {
 	struct sway_container *child = container->pending.children->items[0];
+	if (!container->pending.parent) {
+		container->tiler.kind = LAYOUT_NONE;
+	}
 	container_replace(container, child);
 	container_begin_destroy(container);
 }
@@ -2411,6 +2426,7 @@ static void swap_places(struct sway_container *con1,
 	temp->pending.parent = con1->pending.parent;
 	temp->pending.workspace = con1->pending.workspace;
 	bool temp_floating = container_is_floating(con1);
+	tiler_swap_state(con1, con2);
 
 	con1->pending.x = con2->pending.x;
 	con1->pending.y = con2->pending.y;

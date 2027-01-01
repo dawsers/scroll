@@ -6,6 +6,7 @@
 #include "sway/commands.h"
 #include "sway/config.h"
 #include "sway/input/seat.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/workspace.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
@@ -147,6 +148,11 @@ int parse_into_modifiers(int argc, char **argv,
 			modifiers->infinite_set = true;
 			++success;
 		}
+
+		if (strncasecmp(argv[i], "layout_", 7) == 0 &&
+				tiler_kind_parse(argv[i] + 7, &modifiers->layout)) {
+			++success;
+		}
 	}
 	if (success > 0) {
 		// Modifiers had some fields set
@@ -159,7 +165,7 @@ static struct cmd_results *cmd_workspace_layout_default_mode(int argc, char **ar
 	const char expected[] = "Expected 'workspace <name> layout_default_mode "
 		"[<h|v> <after|before|end|beg> <focus|nofocus> <center_horiz|nocenter_horiz> "
 		"<center_vert|nocenter_vert> <reorder_auto|noreorder_auto> <floating|nofloating> "
-		"<infinite|noinfinite>]";
+		"<infinite|noinfinite> <layout_none|layout_splitv|layout_splith|layout_master|layout_dwindle>]";
 	if (mode_location == 0) {
 		return cmd_results_new(CMD_INVALID, "%s", expected);
 	}

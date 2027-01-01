@@ -5,6 +5,7 @@
 #include <wlr/types/wlr_compositor.h>
 #include "list.h"
 #include <wlr/types/wlr_scene.h>
+#include <wlr/util/edges.h>
 #include "sway/desktop/animation.h"
 #include "sway/tree/node.h"
 
@@ -15,6 +16,29 @@ enum sway_container_layout {
 	L_NONE,
 	L_HORIZ,
 	L_VERT,
+};
+
+// Kind of layout of a top level container
+enum sway_layout_kind {
+	LAYOUT_UNSET,
+	LAYOUT_NONE, // scrolling default
+	LAYOUT_SPLITV,
+	LAYOUT_SPLITH,
+	LAYOUT_MASTER,
+	LAYOUT_DWINDLE,
+	LAYOUT_COUNT,
+};
+
+struct sway_tiler {
+	// Top levels
+	enum sway_layout_kind kind;
+	enum wlr_edges side; // side of the master area
+	bool centered; // master between two halves of the stack
+	double ratio;
+	enum wlr_edges preselect; // side of the next dwindle split
+	// Windows
+	bool master;
+	enum wlr_edges used_preselect;
 };
 
 enum sway_container_border {
@@ -186,6 +210,8 @@ struct sway_container {
 		double x, y, width, height;	// for floating containers
 		double toggled_width_fraction, toggled_height_fraction; // toggled child of a split, workspace relative fraction
 	} toggle_size;
+
+	struct sway_tiler tiler;
 
 	// Size given to the container by its parent before it grows for children
 	// of forced size

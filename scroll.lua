@@ -459,6 +459,16 @@ function scroll.container_get_fullscreen_layout_mode(container) end
 function scroll.container_get_pin_mode(container) end
 
 ---
+--- Returns a string with the layout of the column/row that contains container.
+--- Values can be `none`, `splitv`, `splith`, `master` or `dwindle`.
+--- See the layout command for details.
+---
+--- @param container integer
+---
+--- @return string
+function scroll.container_get_layout_kind(container) end
+
+---
 --- Returns the container parent of container or nil if it is a top
 --- level container.
 ---
@@ -537,6 +547,7 @@ function scroll.workspace_get_floating(workspace) end
 ---   center_vertical: true|false
 ---   floating: true|false
 ---   infinite: true|false
+---   layout: "none"|"splitv"|"splith"|"master"|"dwindle"
 ---
 --- @param workspace integer
 ---
@@ -556,6 +567,7 @@ function scroll.workspace_get_mode(workspace) end
 ---   center_vertical: true|false
 ---   floating: true|false
 ---   infinite: true|false
+---   layout: "none"|"splitv"|"splith"|"master"|"dwindle"
 ---
 --- @param workspace integer
 --- @param modifiers table

@@ -219,15 +219,19 @@ There are several ways to move windows and columns:
     bindsym $mod+Alt+end move end nomode
 ```
 
-When using `mod+Ctrl+cursor_keys` you move a window, a row or a column
-depending on which mode you are on. Instead, `mod+Alt+cursor_keys` uses
-`nomode`, which bypasses the mode, and moves individual windows, extracting
-them from the row/column or inserting them when needed.
+When using `mod+Ctrl+cursor_keys` in a horizontal layout, left and right move
+the column, and up and down move the window within its column. In a vertical
+layout, up and down move the row, and left and right the window. Only
+`beginning` and `end` depend on the mode you are on. Instead,
+`mod+Alt+cursor_keys` uses `nomode`, which always moves individual windows,
+extracting them from the row/column or inserting them when needed.
 
 [Movement](https://github.com/user-attachments/assets/c2ede07a-f94a-4f88-be66-8da469a65d0c)
 
 To be able to re-organize windows and columns more easily, you can use
-`selection toggle` to select and deselect windows. Those windows can be in
+`selection toggle` to select and deselect windows. In top level mode it selects
+the whole row/column, except inside a split or a layout, where it always selects
+the window or group that has the focus. Those windows can be in
 any workspace, and can also be selected from overview mode. After you are
 done with your selection, go to the place where you want to move them (same
 or different workspace), and call `selection move`. All the selected
@@ -265,6 +269,109 @@ and its ascendants.
 `resize`, `set_size` and `cycle_size` resize windows within their split, using
 fractions of the split. But `toggle_size this 1.0 1.0` still works and maximizes
 a window, even when it is part of a split container.
+
+## Layouts
+
+A column can also arrange its windows for you, with a *master*, *dwindle*, *splitv* or
+*splith* layout.
+
+``` config
+    mode "layout" {
+        # Set the layout
+        bindsym n layout none; mode default
+        bindsym v layout splitv; mode default
+        bindsym h layout splith; mode default
+        bindsym m layout master; mode default
+        bindsym d layout dwindle; mode default
+    
+        # Convert to layout
+        bindsym Shift+n layout convert none; mode default
+        bindsym Shift+v layout convert splitv; mode default
+        bindsym Shift+h layout convert splith; mode default
+        bindsym Shift+m layout convert master; mode default
+        bindsym Shift+d layout convert dwindle; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    bindsym $mod+Ctrl+y mode "layout"
+    
+
+    bindsym $mod+p focus parent
+    bindsym $mod+Shift+p focus child
+    bindsym $mod+Ctrl+p focus top_level
+    bindsym $mod+Ctrl+Shift+p focus window
+```
+
+Now press `$mod+Ctrl+y` and then `m`. The next window you open creates a column with a *master*
+layout, as big as the workspace, and the following ones share it. The other columns are
+still there, so you can scroll to them. To open a window in another column, press
+`mod+Ctrl+p` before, so the whole column has the focus. All the new columns have a
+*master* layout, until you choose another one. With `$mod+Ctrl+y` and then `n`, they are
+regular columns again.
+
+In these columns `$mod+Ctrl+cursor_keys` moves the window inside of the layout, and
+`$mod+Alt+cursor_keys` takes it out, or into the next column if it is alone. To move
+several windows at once, press `$mod+p` first (`focus parent`), until the focus is on the
+group you want. `$mod+home` and `$mod+end` focus the first or last window of the area the
+window is in (the master area or the stack) in *master*, and of its split for the others.
+
+To resize or move the whole column, press `$mod+Ctrl+p` first too. It calls `focus
+top_level`, which is like using `focus parent` several times. `$mod+Ctrl+Shift+p` calls
+`focus window`, and returns the focus to the window that had it.
+
+Each layout can have its own key bindings, active only while the focus is in it. Here,
+`$mod+i` adds a window to the master area in *master*, and changes the direction of a split
+in *dwindle*. `$mod+o` swaps windows in both of them:
+
+``` config
+    # These modes replace the default one while a window in their layout has focus
+    mode "master" {
+        import default
+        bindsym $mod+i layout master add
+        bindsym $mod+Shift+i layout master remove
+        bindsym $mod+o layout master swap
+        bindsym $mod+Shift+o layout master focus
+        bindsym $mod+n layout master roll next
+        bindsym $mod+Shift+n layout master roll prev
+        bindsym $mod+u layout master orientation next
+        bindsym $mod+Shift+u layout master orientation prev
+        bindsym $mod+Ctrl+u mode "master_orientation"
+    }
+    
+    mode "master_orientation" {
+        bindsym $left layout master orientation left; mode default
+        bindsym $right layout master orientation right; mode default
+        bindsym $up layout master orientation top; mode default
+        bindsym $down layout master orientation bottom; mode default
+        bindsym c layout master orientation center; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    mode "dwindle" {
+        import default
+        bindsym $mod+s layout dwindle toggle
+        bindsym $mod+o layout dwindle swap
+        bindsym $mod+i mode "dwindle_preselect"
+    }
+    
+    mode "dwindle_preselect" {
+        bindsym $left layout dwindle preselect left; mode default
+        bindsym $right layout dwindle preselect right; mode default
+        bindsym $up layout dwindle preselect up; mode default
+        bindsym $down layout dwindle preselect down; mode default
+        # Forget it
+        bindsym n layout dwindle preselect none; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    layout_options master mode "master"
+    layout_options dwindle mode "dwindle"
+```
 
 ## Overview Mode
 

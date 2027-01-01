@@ -19,6 +19,7 @@
 #include "sway/ipc-server.h"
 #include "sway/ipc-json.h"
 #include "sway/tree/space.h"
+#include "sway/tree/tiler.h"
 #include "sway/desktop/transaction.h"
 #include "sway/server.h"
 #include "stringop.h"
@@ -1309,6 +1310,12 @@ static int scroll_container_get_pin_mode(lua_State *L) {
 	return 1;
 }
 
+static int scroll_container_get_layout_kind(lua_State *L) {
+	struct sway_container *container = lua_gettop(L) ? lua_to_container(L, -1) : NULL;
+	lua_pushstring(L, container ? tiler_kind_name(tiler_kind(container)) : NULL);
+	return 1;
+}
+
 static int scroll_container_get_parent(lua_State *L) {
 	int argc = lua_gettop(L);
 	if (argc == 0) {
@@ -1548,6 +1555,9 @@ static int scroll_workspace_get_mode(lua_State *L) {
 	lua_pushboolean(L, layout_modifiers_get_infinite(workspace) ? 1 : 0);
 	lua_setfield(L, -2, "infinite");
 
+	lua_pushstring(L, tiler_kind_name(layout_modifiers_get_layout(workspace)));
+	lua_setfield(L, -2, "layout");
+
 	return 1;
 }
 
@@ -1628,6 +1638,13 @@ static int scroll_workspace_set_mode(lua_State *L) {
 
 	if (lua_getfield(L, 2, "infinite") == LUA_TBOOLEAN) {
 		layout_modifiers_set_infinite(workspace, lua_toboolean(L, 3));
+	}
+	lua_pop(L, 1);
+
+	enum sway_layout_kind kind;
+	if (lua_getfield(L, 2, "layout") == LUA_TSTRING &&
+			tiler_kind_parse(lua_tostring(L, 3), &kind)) {
+		layout_modifiers_set_layout(workspace, kind);
 	}
 	lua_pop(L, 1);
 
@@ -2208,6 +2225,7 @@ static luaL_Reg const scroll_lib[] = {
 	{ "container_get_fullscreen_view_mode", scroll_container_get_fullscreen_view_mode },
 	{ "container_get_fullscreen_layout_mode", scroll_container_get_fullscreen_layout_mode },
 	{ "container_get_pin_mode", scroll_container_get_pin_mode },
+	{ "container_get_layout_kind", scroll_container_get_layout_kind },
 	{ "container_get_parent", scroll_container_get_parent },
 	{ "container_get_children", scroll_container_get_children },
 	{ "container_get_views", scroll_container_get_views },

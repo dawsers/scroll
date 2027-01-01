@@ -118,7 +118,7 @@ static bool is_layout_option(const char *arg) {
 		strcasecmp(arg, "layout_default_mode") == 0;
 }
 
-static struct cmd_results *cmd_layout(const char *name, int argc, char **argv) {
+static struct cmd_results *virtual_output_layout(const char *name, int argc, char **argv) {
 	if (!name || !is_layout_option(argv[0])) {
 		return cmd_results_new(CMD_INVALID, "%s", expected);
 	}
@@ -172,7 +172,7 @@ struct cmd_results *cmd_virtual_output(int argc, char **argv) {
 	}
 
 	if (strcasecmp(argv[0], "split") != 0) {
-		return cmd_layout(name, argc, argv);
+		return virtual_output_layout(name, argc, argv);
 	}
 
 	if (argc > 4) {

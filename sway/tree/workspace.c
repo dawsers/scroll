@@ -1367,6 +1367,7 @@ struct sway_container *workspace_add_tiling(struct sway_workspace *workspace,
 		struct sway_container *con) {
 	if (con->pending.workspace) {
 		struct sway_container *old_parent = con->pending.parent;
+		layout_leave(con, workspace);
 		container_detach(con);
 		if (old_parent) {
 			container_reap_empty(old_parent);
@@ -1381,6 +1382,7 @@ struct sway_container *workspace_add_tiling(struct sway_workspace *workspace,
 	list_add(workspace->tiling, con);
 	con->pending.workspace = workspace;
 	container_for_each_child(con, set_workspace, NULL);
+	layout_toplevel_set_default_kind(con);
 	container_handle_fullscreen_reparent(con);
 	workspace_update_representation(workspace);
 	node_set_dirty(&workspace->node);

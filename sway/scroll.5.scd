@@ -372,10 +372,12 @@ The following commands may only be used in the configuration file.
 *layout_default_mode* <set_mode arguments>
 	Overrides some of scroll's defaults for the initial mode modifiers
 	assigned to a workspace being created. See the *set_mode* command for
-	arguments and meaning.
+	arguments and meaning. It also accepts the layout of the new columns/rows
+	of the workspace: _layout_none_, _layout_splitv_, _layout_splith_,
+	_layout_master_ or _layout_dwindle_. See *LAYOUTS*.
 
 	Default is _reorder_auto_ _after_ _focus_ _nocenter_horiz_ _nocenter_vert_
-	_nofloating_ _noinfinite_
+	_nofloating_ _noinfinite_ _layout_none_
 	and the mode will be given by the type of layout assigned to the output,
 	or its landscape/portrait configuration if none was assigned.
 
@@ -592,6 +594,11 @@ They are expected to be used with *bindsym* or at runtime through *scrollmsg*(1)
 *focus* up|right|down|left|beginning|end
 	Moves focus to the next container in the specified direction.
 
+	_beginning_ and _end_ move the focus to the first or last column/row of the
+	workspace when the mode is the same as the layout type (_h_ in a horizontal
+	layout). Otherwise, to the first or last window of the column/row. If it has a
+	layout, they ignore the mode and stay inside of it. See *LAYOUTS*.
+
 *focus* prev|next [sibling]
 	Moves focus to the previous or next container in the current layout. By default,
 	the last active child of the newly focused container will be focused. The _sibling_
@@ -602,6 +609,17 @@ They are expected to be used with *bindsym* or at runtime through *scrollmsg*(1)
 
 *focus* parent
 	Moves focus to the parent of the focused container.
+
+*focus* top_level
+	Moves focus to the whole column ("horizontal" layout) or row ("vertical"
+	layout) of the focused container. It is the same as using *focus parent*
+	until there are no more parents.
+
+*focus* window
+	Moves focus to the active window of the focused container: the last-focused
+	child of its last-focused child, and so on. It is the same as using *focus
+	child* until the focus is on a window, so it is the opposite of *focus
+	top_level*.
 
 *focus* output up|right|down|left
 	Moves focus to the next output in the specified direction. When the
@@ -717,6 +735,58 @@ set|plus|minus|toggle <amount>
 	jump criteria [app_id="firefox"]
 ```
 
+*layout* none|splitv|splith|master|dwindle
+	Sets the layout of the new columns ("horizontal" layout) or rows ("vertical"
+	layout) of the current workspace, until another command changes it. The ones
+	that already exist keep theirs. See *LAYOUTS*.
+
+	Each workspace begins with the one of *layout_default_mode*.
+
+*layout* convert none|splitv|splith|master|dwindle
+	Changes the layout of the whole column/row of the focused container. Its
+	windows keep their order, but it loses its splits, and gets the size of a new
+	column/row with that layout.
+
+*layout* master <command>
+	Changes the _master_ layout of the focused window. It fails if the window is
+	in a layout of a different kind. The commands are:
+
+	_add_: moves the focused window from the stack to the master area. If it is
+	already there, moves the first one of the stack. When there is one window
+	in the stack area, it won't move.
+
+	_remove_: moves the focused window from the master area to the stack. If it
+	is already there, moves the last one of the master area. The last window of
+	the master area can't leave it.
+
+	_swap_: exchanges the focused window with the first one of the master area,
+	or, if it is there, with the first one of the stack.
+
+	_focus_: focuses the first window of the master area.
+
+	_roll_ next|prev: moves every window one place. With _next_, the first window
+	of the stack goes to the master area, and the first one of the master area to
+	the end of the stack. _prev_ is the opposite.
+
+	_orientation_ left|right|up|down|center: places the master area on a side, or
+	between the two halves of the stack. With _center_, they are at the left and
+	right if the master area was on one of those sides, or above and below if it
+	wasn't.
+
+	_orientation_ next|prev: goes through all the orientations: _left_, _right_,
+	_center_ (left and right), _up_, _down_, and _center_ (above and below).
+
+*layout* dwindle <command>
+	Changes the _dwindle_ layout of the focused window. It fails if the window is
+	in a different layout. The commands are:
+
+	_preselect_ left|right|up|down|none: chooses the side of the focused window
+	where the next one will open. _none_ cancels it.
+
+	_toggle_: changes the direction of the split the focused window is in.
+
+	_swap_: exchanges the two halves of the split the focused window is in.
+
 *layout_transpose*
 	Allows you to change from one type of layout to the other at runtime. For
 	example, you want to move your current workspace from a landscape monitor
@@ -769,13 +839,22 @@ set|plus|minus|toggle <amount>
 	If unspecified,	the default is 10 pixels. Pixels are ignored when moving
 	tiled containers.
 
-	For tiled containers, depending on the mode and layout type, you will be
-	moving columns/rows or windows. You can move them in any direction, or to
-	the end/beginning of the row/column.
+	For tiled containers, _left_, _right_, _up_ and _down_ don't depend on the
+	mode. In a horizontal layout, _left_ and _right_ move the column, and _up_
+	and _down_ move the window within its column. In a vertical layout, _up_ and
+	_down_ move the row, and _left_ and _right_ move the window within its row.
+	A window (or group of windows) inside a split moves like in _sway_, and
+	when it leaves its column or row, it creates a new one with the default size.
+
+	_beginning_ and _end_ depend on the mode. When the mode is the same as the
+	layout type (_h_ in a horizontal layout), they move the column/row to that
+	end of the workspace. Otherwise, they move the window to that end of its
+	column/row.
 
 	Aside from that, you can use _nomode_. With that argument, windows will
-	move freely. Movement will only move the active window, leaving its column
-	intact, regardless of which mode (h/v) you are currently in. For a
+	move freely. Movement will only move the active window, or the group of
+	windows of a split that has the focus, leaving its column intact, regardless
+	of which mode (h/v) you are currently in. For a
 	horizontal layout, the movement will be like this:
 
 	If the window is in some column with other windows, any left or right
@@ -785,6 +864,13 @@ set|plus|minus|toggle <amount>
 	its current column. You can still use beginning/end to move it to the
 	edges of the row if it is alone in a column, or the edges of the column
 	if it has siblings in that column.
+
+	In a column/row with a layout (see *LAYOUTS*), *move* always moves the
+	focused window (or group of windows) inside of it, regardless of the mode,
+	and does nothing at the edge. In _master_ and _dwindle_ it exchanges places
+	with its neighbor. _nomode_ takes the window, or all the group, out of the
+	layout. If there is nothing else in the column/row, *move* moves all of it,
+	and _nomode_ takes the window or the group into the next one.
 
 *move* [absolute] position <pos_x> [px|ppt] <pos_y> [px|ppt]
 	Moves the focused container to the specified position in the workspace.
@@ -806,6 +892,16 @@ set|plus|minus|toggle <amount>
 	Moves the focused container to the specified workspace. The string _number_
 	is optional and is used to match a workspace with the same number, even if
 	it has a different name.
+
+	When the mode is the same as the layout type (_h_ in a horizontal layout),
+	a window that is directly in a column/row takes all of it to the other
+	workspace.
+
+	Inside a split (see *split*), or in a column/row with a layout (see
+	*LAYOUTS*), only the focused window (or group of windows) moves, regardless of
+	the mode, unless there is nothing else in the column/row. In a new column/row,
+	it has the default size. Use *focus top_level* to focus the whole column/row
+	and move it.
 
 *move* [container|window] [to] workspace prev|next|current
 	Moves the focused container to the previous, next or current workspace on
@@ -980,7 +1076,10 @@ set|plus|minus|toggle <amount>
 	specified in the option _client.selected_.
 
 	Use _toggle_ to select/deselect a window (in window mode) or a full
-	container (in top-level mode).
+	container (in top-level mode). Inside a split or a layout, the mode doesn't
+	matter, it selects the window or the group of windows that has the focus.
+	To select all of the column/row from there, use *focus top_level* first. If
+	it is selected because its parent is, it deselects the parent.
 
 	If you want to clear a selection, instead of "toggling" each
 	window/container, you can call _reset_, which will clear all the selected
@@ -1133,6 +1232,8 @@ set|plus|minus|toggle <amount>
 
 	*resize*, *set_size* and *cycle_size* resize containers within their
 	split but *toggle_size* can make them bigger while toggled.
+
+	It fails in columns/rows of automatic layouts, like _master_ or _dwindle_.
 
 *sticky* enable|disable|toggle
 	"Sticks" a floating window to the current output so that it shows up on all
@@ -1556,7 +1657,8 @@ runtime.
 		insert mode modifier (_before_, _after_, _beginning_, _end_), the
 		corresponding border will be painted with this color, overriding the
 		title border color too if there is one. This only applies to the
-		currently focused window.
+		currently focused window. In a _master_ or _dwindle_ layout (see
+		*LAYOUTS*), it is the border closest to the place for the new window.
 
 	_child_border_
 		The border around the window itself.
@@ -1718,6 +1820,16 @@ The default colors are:
 	viewport. A window will not steal focus while moving or changing size unless
 	you explicitly click on it.
 
+*focus_layout* <true|false|toggle>
+	Default value is _true_. If _true_, when you focus a window in a column/row
+	with a layout (see *LAYOUTS*) or with splits, the workspace scrolls until all
+	of the column/row is in the viewport. If _false_, it scrolls only enough to
+	show the window, so nothing moves if you can already see it. Use *focus
+	top_level* to show all of the column/row.
+
+	It has no effect when there is a pinned column/row, or with the modifiers
+	_center_horiz_ and _center_vert_.
+
 *focus_on_window_activation* smart|urgent|focus|none
 	This option determines what to do when a client requests window activation.
 	If set to _urgent_, the urgent state will be set for that window. If set to
@@ -1840,6 +1952,50 @@ The default colors are:
 	currently focused one.
 	_all_ kills every container from every workspace, including the scratchpad.
 
+*layout_options* <layout> <option> <value> [<option> <value>...]
+	Sets the options of one of the layouts of columns/rows: _none_, _splitv_,
+	_splith_, _master_ or _dwindle_. See *LAYOUTS* for a description of each one
+	of them. The options are:
+
+	_mode_ <name>: binding mode that replaces the _default_ one while the focus
+	is in a container with this layout. It only has its own bindings and the
+	ones that it imports. Without this option, the layout uses the _default_
+	mode. See *LAYOUTS*.
+
+	_width_ <number>, _height_ <number>: size of new columns/rows with this
+	layout, as a fraction of the workspace. Default is _1.0_ for both. _0_ means
+	use *layout_default_width* or *layout_default_height*. Layout _none_ doesn't
+	have these options, because it always uses those two.
+
+	_ratio_ <number>: in _master_, the fraction of the layout for the master
+	area. Default is _0.55_. In _dwindle_, the fraction that a window keeps when
+	a new one splits it. Default is _0.5_. It has to be between _0.05_ and
+	_0.95_. The other layouts don't have this option.
+
+	_orientation_ left|right|up|down|center: (_master_) side of the master area,
+	or between the two halves of the stack. Default is _left_.
+
+	_new_master_ yes|no: (_master_) if _yes_, a new window, or one that comes from
+	another column/row, takes the place of the first one in the master area,
+	which goes to the stack. Default is _no_.
+
+	_split_width_multiplier_ <number>: (_dwindle_) a window splits side by side
+	when its width, multiplied by this number, is larger than its height. Use a
+	smaller number to get more vertical splits in wide monitors. Default is
+	_1.0_.
+
+	At run time, _width_, _height_, _orientation_ and the _ratio_ of _master_
+	only change new columns/rows.
+
+	Example:
+```
+	layout_options master {
+		ratio 0.6
+		orientation center
+	}
+	layout_options dwindle width 0.75
+```
+
 *smart_borders* on|no_gaps|off
 	If smart_borders are _on_, borders will only be enabled if the workspace
 	has more than one visible child. If smart_borders is set to _no_gaps_,
@@ -1860,7 +2016,9 @@ The default colors are:
 	is specified mark will remove _identifier_ if it is already marked.
 
 *mode* <mode>
-	Switches to the specified mode. The default mode is _default_.
+	Switches to the specified mode. The default mode is _default_. If the focused
+	window is in a layout with its own binding mode, _default_ switches to that
+	one. See *LAYOUTS*.
 
 *mode* [--pango_markup] <mode> <mode-subcommands...>
 	The only valid _mode-subcommands..._ are *bindsym*, *bindcode*,
@@ -2106,7 +2264,7 @@ virtual_output DP-2:1 layout_type horizontal
 	affects that ourput's workspaces.
 
 	Default is _reorder_auto_ _after_ _focus_ _nocenter_horiz_ _nocenter_vert_
-	_nofloating_ _noinfinite_
+	_nofloating_ _noinfinite_ _layout_none_
 	and the mode will be given by the type of layout assigned to the output,
 	or its landscape/portrait configuration if none was assigned.
 
@@ -2271,6 +2429,139 @@ set $lua_floating_script '\
 
 lua_eval floating $lua_floating_script normal true
 ```
+
+# LAYOUTS
+
+A workspace contains a row of columns ("horizontal" layout) or a column of rows
+("vertical" layout). Each of those columns/rows can have its own layout, which
+decides the place and the size of its windows:
+
+_none_
+	The windows are stacked in the column, or side by side in the row, each one
+	with its own size. They can be outside of the output, and you can use *split*
+	on any of them. This is the default.
+
+_splitv_, _splith_
+	The windows share the space of the column/row, one on top of the other
+	(_splitv_), or side by side (_splith_). You can use *split* on any of them.
+
+_master_
+	One or more windows are in the master area, and the rest share the space next
+	to it, the stack. The master area can be on any side, or in the center, with
+	half of the stack on each side. *split* fails in this layout.
+
+_dwindle_
+	Every new window takes a part of the focused one, which splits along its
+	longest side. *split* fails in this layout.
+
+Columns/rows with different layouts can be in the same workspace, and you can
+scroll, resize, or move them like any other. The ones with a layout other than
+_none_ are as big as the workspace, unless you change it with *layout_options*.
+
+## Choosing the layout
+*layout* chooses the one of the new columns/rows of a workspace, until you
+change it. With *layout_default_mode* you can choose the default layout for
+workspaces: _layout_none_ (default), _layout_splitv_, _layout_splith_,
+_layout_master_ and _layout_dwindle_.
+
+```
+workspace 2 layout_default_mode layout_master
+```
+
+*layout convert* changes the layout of a column/row that already exists.
+
+## Opening windows
+When the focused window is in a layout other than _none_, new windows open in that
+layout, regardless of the mode. The insert mode modifier decides the place:
+
+- _splitv_, _splith_: _before_ or _after_ the focused window, or at the
+  _beginning_ or _end_ of the split it is in.
+- _master_: the same, but in the stack. When the focused window is in the master
+  area, new ones go to the end of the stack, or with _before_ or _beginning_, to
+  its beginning. When the master area is in the center, opening a window can move
+  another one to the opposite side.
+- _dwindle_: on the right or bottom half of the focused window. With _before_ or
+  _beginning_, on the left or top half.
+
+To open a window in another column/row, focus the whole one that has the focus
+with *focus top_level* before. Then, in a workspace with columns, the window
+will open in a new column if the mode is _h_, and in the layout if it is
+_v_. With rows, it is the opposite.
+
+## Moving the focus
+*focus beginning* and *focus end* ignore the mode, and move the focus inside the
+layout:
+
+- _splitv_, _splith_, _dwindle_: to the first or last container of the focused
+  window split. If that container is a split, to its active window.
+- _master_: to the first or last window of the focused window area, master or
+  stack.
+
+When the focus is on the whole column/row, it will move to the first or last
+column/row of the workspace.
+
+## Moving windows
+*move* moves the focused window within its layout. It ignores the mode, and does
+nothing when the window is at the edge. In _master_ and _dwindle_, the window
+exchanges places with its neighbor. _beginning_ and _end_ move it to one end of the
+master or stack areas in _master_, and of the split it is in for other layouts.
+
+*move* <direction> _nomode_ takes a window out of its layout, and to a new
+column/row on that side. It has the layout of the workspace, the one of *layout*
+or *layout_default_mode*.
+
+The only window in a layout is the same as its column/row. *move* moves it along the
+workspace, *move container to workspace* takes the layout with it, and with _nomode_
+the window enters the next column/row.
+
+You can also drag windows. In _master_, the window goes next to the one you drop it
+on, and in _dwindle_, it splits it. Dropping it on the center of a window exchanges
+both.
+
+## Moving groups of windows
+With *focus parent* you can set the focus on a group of windows. In _dwindle_,
+*move* exchanges places with its neighbor, like it does with one window.
+In _master_ it does nothing. Use _layout master orientation_ to change the side
+of the master area.
+
+When a group leaves its column/row, it takes the layout of its destination. In
+another layout, its windows open one by one, as if they were new, or all of them
+in the master area if _new_master_ is _yes_. In a new column/row, they have the
+layout of the workspace. The splits of the old layout disappear, but the ones
+made with *split* stay if the group goes to a column/row without a layout. The
+behavior is the same with _nomode_, *move container to workspace*, *selection*,
+and when dragging the group (see *tiling_drag_level*).
+
+## Resizing windows
+To resize a whole column/row, use *focus top_level* first.
+
+## Bindings for each layout
+The option _mode_ of *layout_options* sets a binding mode that replaces the
+_default_ mode while focus is in that layout. Any command that returns to the
+_default_ mode, like _mode default_, returns to it. Modes that you enter with
+the *mode* command are not affected.
+
+The new mode only has its own bindings. Use *import* to include the ones of the
+_default_ mode. If a combination of keys is in both, it uses the one of the new
+mode. This way, each layout can have its own commands in the same keys:
+
+```
+	mode "master" {
+		import default
+		bindsym $mod+i layout master add
+		bindsym $mod+Shift+i layout master remove
+		bindsym $mod+o layout master swap
+	}
+	mode "dwindle" {
+		import default
+		bindsym $mod+i layout dwindle toggle
+		bindsym $mod+o layout dwindle swap
+	}
+	layout_options master mode "master"
+	layout_options dwindle mode "dwindle"
+```
+
+Without *import default*, the mode needs its own bindings for everything.
 
 # CRITERIA
 
@@ -2704,6 +2995,11 @@ local process_data = scroll.exec_process("kitty")
 	Values can be "none", "beginning" or "end". See the
 	*pin* command for details.
 
+*container_get_layout_kind(container)*
+	Returns a string with the layout of the column/row that contains _container_.
+	Values can be "none", "splitv", "splith", "master" or "dwindle". It is "none"
+	for floating containers. See *LAYOUTS* for details.
+
 *container_get_parent(container)*
 	Returns the container parent of _container_ or nil if it is a top level
 	container.
@@ -2751,6 +3047,8 @@ local process_data = scroll.exec_process("kitty")
 
 	_infinite_: true|false
 
+	_layout_: "none"|"splitv"|"splith"|"master"|"dwindle"
+
 *workspace_set_mode(workspace, modifiers)*
 	Sets the mode _modifiers_ for _workspace_. The _modifiers_ table can
 	override any number of modifiers. The keys and values that table can include
@@ -2771,6 +3069,8 @@ local process_data = scroll.exec_process("kitty")
 	_floating_: true|false
 
 	_infinite_: true|false
+
+	_layout_: "none"|"splitv"|"splith"|"master"|"dwindle"
 
 *workspace_get_layout_type(workspace)*
 	Returns the layout type, _"horizontal"_ or _"vertical"_.

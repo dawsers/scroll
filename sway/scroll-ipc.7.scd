@@ -356,6 +356,10 @@ node and will have the following properties:
 :  string
 :  The node's layout. It can either be _splith_, _splitv_, _stacked_,
    _tabbed_, or _output_
+|- layout_kind
+:  string
+:  (Only tiled columns and rows) The layout of its windows. It can be _none_,
+   _splitv_, _splith_, _master_, or _dwindle_
 |- orientation
 :  string
 :  The node's orientation. It can be _vertical_, _horizontal_, or _none_
@@ -1566,6 +1570,9 @@ An object called "scroller", containing the following properties:
 |- infinite
 :  boolean
 :  Is the workspace in infinite mode?
+|- layout
+:  string
+:  Layout of new columns/rows: none/splitv/splith/master/dwindle
 
 *Example Reply:*
 ```
@@ -1584,6 +1591,7 @@ An object called "scroller", containing the following properties:
 		"reorder": "auto",
 		"floating": false,
 		"infinite": false,
+		"layout": "none"
 	}
 }
 ```
@@ -2228,8 +2236,9 @@ _unspecified_.
 
 ## 0x80000002. MODE
 
-Sent whenever the binding mode changes. The event consists of a single object
-with the following properties:
+Sent whenever the binding mode changes. This includes moving the focus to a layout
+that has its own binding mode, or out of it. See *LAYOUTS* in *scroll*(5). The event
+consists of a single object with the following properties:
 
 [- *PROPERTY*
 :- *DATA TYPE*
@@ -2592,6 +2601,8 @@ The following change types are currently available:
 :  Changed the workspace floating windows mode
 |- infinite
 :  Changed the workspace to infinite canvas mode
+|- layout
+:  The layout of new columns/rows changed
 
 For a description of the properties, see _GET_SCROLLER_
 

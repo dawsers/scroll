@@ -2204,6 +2204,7 @@ void transaction_disable_animations(bool disable) {
 
 static void _transaction_commit_dirty(bool server_request) {
 	workspace_special_close_empty();
+	mode_update_default();
 	const enum sway_animation_type animation = next_animation;
 	next_animation = ANIMATION_DEFAULT;
 	if (!server.dirty_nodes->length) {

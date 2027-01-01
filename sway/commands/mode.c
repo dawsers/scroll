@@ -3,7 +3,10 @@
 #include <string.h>
 #include "sway/commands.h"
 #include "sway/config.h"
+#include "sway/input/input-manager.h"
+#include "sway/input/seat.h"
 #include "sway/ipc-server.h"
+#include "sway/tree/tiler.h"
 #include "list.h"
 #include "sway/log.h"
 #include "stringop.h"
@@ -95,6 +98,31 @@ struct cmd_results *cmd_import(int argc, char **argv) {
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
+// The default mode, or the one that replaces it for the layout in focus
+static struct sway_mode *default_mode(void) {
+	struct sway_container *focus = seat_get_focused_container(input_manager_current_seat());
+	const char *name = config->layout_options[focus ? tiler_kind(focus) : LAYOUT_NONE].mode;
+	struct sway_mode *mode = name ? mode_find(name) : NULL;
+	return mode ? mode : mode_find("default");
+}
+
+static void set_current_mode(struct sway_mode *mode) {
+	config->current_mode = mode;
+	sway_log(SWAY_DEBUG, "Switching to mode `%s' (pango=%d)", mode->name, mode->pango);
+	// trigger IPC mode event
+	ipc_event_mode(mode->name, mode->pango);
+}
+
+void mode_update_default(void) {
+	if (config->mode_override || config->reading) {
+		return;
+	}
+	struct sway_mode *mode = default_mode();
+	if (mode != config->current_mode) {
+		set_current_mode(mode);
+	}
+}
+
 struct cmd_results *cmd_mode(int argc, char **argv) {
 	struct cmd_results *error = NULL;
 	if ((error = checkarg(argc, "mode", EXPECTED_AT_LEAST, 1))) {
@@ -127,19 +155,15 @@ struct cmd_results *cmd_mode(int argc, char **argv) {
 		error = cmd_results_new(CMD_INVALID, "Unknown mode `%s'", mode_name);
 		return error;
 	}
-	// Set current mode
-	struct sway_mode *stored_mode = config->current_mode;
-	config->current_mode = mode;
 	if (argc == 1) {
-		// trigger IPC mode event
-		sway_log(SWAY_DEBUG, "Switching to mode `%s' (pango=%d)",
-				mode->name, mode->pango);
-		ipc_event_mode(config->current_mode->name,
-				config->current_mode->pango);
+		config->mode_override = strcmp(mode->name, "default") != 0;
+		set_current_mode(config->mode_override ? mode : default_mode());
 		return cmd_results_new(CMD_SUCCESS, NULL);
 	}
 
 	// Create binding
+	struct sway_mode *stored_mode = config->current_mode;
+	config->current_mode = mode;
 	struct cmd_results *result = config_subcommand(argv + 1, argc - 1,
 			mode_handlers, sizeof(mode_handlers));
 	config->current_mode = stored_mode;

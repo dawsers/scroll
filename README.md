@@ -46,6 +46,10 @@ supports some added features:
   You can use split containers inside the scrolling workspace, or treat the
   whole workspace like one split container, as *sway* does.
 
+* [Layouts](#layouts): each column or row can have
+  its own layout for its windows: `splitv`, `splith`, `master` or `dwindle`, and
+  scroll with the others.
+
 * [Special workspaces](#special-workspaces): hidden workspaces you can call
   from anywhere, shown on top of the current one.
 
@@ -538,9 +542,10 @@ client.unfocused #595959 #1b1b1b #e0e0e0 #2e9ef4 #595959
 
 ### Layout Settings
 
-*scroll* only supports one type of tiled layout, a scrolling layout. In this
-section we will set the default values for this layout. These values can be
-changed per monitor too.
+*scroll* workspaces use a scrolling layout. In this section we will set
+the default values for this layout. These values can be changed per monitor too.
+Aside from that, the windows of each column or row can have
+[their own layout](#layouts).
 
 `layout_widths` and `layout_heights` affect your preferred fractions, those
 you select with `cycle_size`, but you can still use any fraction using other
@@ -1002,11 +1007,13 @@ on screen while the viewport pans.
 ### Focus
 
 Focus also supports `beginning` and `end`. Those arguments move you to the end
-or beginning of a column/row depending on the current mode.
+or beginning of a column/row depending on the current mode. If the column/row has a
+[layout](#layouts), they behave differently depending on the layout type.
 
 `focus parent` and `focus child` move the focus up and down the hierarchy of a
-container (see [Splits](#splits)). Commands like `move`, `resize` or `split`,
-act on the focused container.
+container (see [Splits](#splits)). `focus top_level` focuses the whole column
+or row, and `focus window` moves the focus back to its active window.
+Commands like `move`, `resize` or `split`, act on the focused container.
 
 ### Window Movement
 
@@ -1016,14 +1023,22 @@ act on the focused container.
 move left|right|up|down|beginning|end [nomode]
 ```
 
-Depending on the mode and layout type, you will be moving columns/rows or
-windows. You can move them in any direction, or to the end/beginning of the
-row/column.
+`left`, `right`, `up` and `down` don't depend on the mode. In a horizontal
+layout, `left` and `right` move the column, and `up` and `down` move the window
+within its column. In a vertical layout, `up` and `down` move the row, and `left`
+and `right` move the window within its row. A window (or group of windows) inside of
+a [split](#splits) moves like in *sway*, and when it leaves its column or row, it
+creates a new one with the default size.
+
+`beginning` and `end` depend on the mode. When the mode is the same as the layout
+type (`h` in a horizontal layout), they move the column/row to that end of the
+workspace. Otherwise, they move the window to that end of its column/row.
 
 Aside from that, you can work in `nomode` "mode". With that argument, windows
-will move freely. Movement will **only** move the active window, leaving its
-column intact, regardless of which *mode* (h/v) you are currently in. For a
-horizontal layout, the movement will be like this:
+will move freely. Movement will **only** move the active window, or the group of
+windows of a [split](#splits) that has the focus, leaving its column intact,
+regardless of which *mode* (h/v) you are currently in. For a horizontal layout, the
+movement will be like this:
 
 If the window is in some column with other windows, any `left` or `right`
 movement will expel it to that side, creating a new column with just that
@@ -1080,13 +1095,162 @@ split h|horizontal|v|vertical|t|toggle|n|none
 `cycle_size` and `resize` resize windows within their split. `toggle_size`
 can still make a window bigger than its split, though.
 
+Commands like `move`, `move ... nomode` or `move container to workspace` move the
+focused container or group. Dragging it with the mouse behaves the same way.
+To move the whole column or row, use `focus top_level` first.
+
 ``` config
-bindsym $mod+v split v
-bindsym $mod+Shift+v split h
-bindsym $mod+Ctrl+v split none
-bindsym $mod+u focus parent
-bindsym $mod+Shift+u focus child
+bindsym $mod+s split h
+bindsym $mod+Shift+s split v
+bindsym $mod+Ctrl+s split none
+bindsym $mod+p focus parent
+bindsym $mod+Shift+p focus child
+bindsym $mod+Ctrl+p focus top_level
+bindsym $mod+Ctrl+Shift+p focus window
 ```
+
+### Layouts
+
+Each top level container (column -or row in a *vertical* layout-) can have its
+own layout:
+
+1. `none` (default): the normal *scroll* column. Windows have their own size, and
+   can be outside of the output.
+2. `splitv` and `splith`: similar to *sway*'s layout, windows share the space of
+   the top level container. You can still use `split` on any of them.
+3. `master`: one or more windows are in the master area, and the rest share the
+   *stack* next to it. The master area can be on any side, or in the center, with
+   half of the stack on each side.
+4. `dwindle`: every new window splits the focused one along its longest side.
+
+By default, these top level containers are as big as the workspace, but you can
+have several of them, each one with a different layout, and scroll, resize or
+move them like any other column.
+
+``` config
+layout none|splitv|splith|master|dwindle
+layout convert none|splitv|splith|master|dwindle
+```
+
+`layout` sets the layout of the new top level containers of the workspace, until
+you change it. The ones that are already there keep theirs. `layout convert`
+changes the layout of the focused top level container, and its windows keep
+their order.
+
+When the focus is in a layout, new windows open in it, regardless of the
+mode (`h/v`). To open one in a new column, use `focus top_level` first.
+
+A workspace can begin with a layout. For example:
+
+``` config
+# This workspace works like a tiling window manager with a master layout
+workspace 2 layout_default_mode layout_master
+```
+
+`move` works a bit differently in these columns:
+
+* It moves the focused window inside the layout, regardless of the mode, and
+  does nothing at the edge. In `master` and `dwindle`, the window exchanges places
+  with its neighbor.
+* `move <direction> nomode` takes the window out of the layout, to a new top
+  level container. When a window is alone in its column, it enters the next one.
+
+You can also move several windows at once. Press the binding for `focus parent` one
+or more times, until the group you want has focus. When it goes to another top level
+container (with `nomode`, `move container to workspace`, or the mouse), its windows
+take the layout of that top level, or the one of the workspace if they become a new
+top level.
+
+`focus beginning` and `focus end` also ignore the mode. In `master`, they focus the
+first or last window of the stack, or of the master area if the focus is there. In the
+others, the first or last container of the split the focused one is in.
+
+`focus top_level` puts the focus on the whole column, to resize it or move it with its
+layout. If you open a window then, the mode decides if it goes to a new column or to
+the layout, like in any other column.
+
+`split` fails in `master` and `dwindle`, the layout controls the splits.
+
+`master` and `dwindle` support some special commands:
+
+``` config
+layout master add|remove|swap|focus|roll <next|prev>|orientation <left|right|up|down|center|next|prev>
+layout dwindle toggle|swap|preselect <left|right|up|down|none>
+```
+
+* `add` and `remove` move the focused window to the master area or to the stack.
+* `swap` exchanges the focused window with the master, or in `dwindle`, the two
+  halves of its split.
+* `focus` focuses the master, and `roll` moves every window one place, so the next
+  (or previous) one becomes the master.
+* `orientation` changes the place of the master area. `next` and `prev` go through all
+  of them, with two for `center`: with the stack at the left and right, or above and
+  below.
+* `toggle` changes the direction of a split.
+* `preselect` chooses the side of the focused window where the next one will open.
+
+You can set the options of each layout in your configuration. See
+[Options for layouts](#options-for-layouts).
+
+Each layout can also have its own key bindings. The option `mode` sets a
+[binding mode](#key-binding-modes) that replaces the default one while the focus is in
+that layout. It only includes the bindings that you add to it, so use
+`import default` to add the rest from the default mode. This way, you can use the
+same keys for the commands in every layout:
+
+``` config
+    mode "master" {
+        import default
+        bindsym $mod+i layout master add
+        bindsym $mod+Shift+i layout master remove
+        bindsym $mod+o layout master swap
+        bindsym $mod+Shift+o layout master focus
+        bindsym $mod+n layout master roll next
+        bindsym $mod+Shift+n layout master roll prev
+        bindsym $mod+u layout master orientation next
+        bindsym $mod+Shift+u layout master orientation prev
+        bindsym $mod+Ctrl+u mode "master_orientation"
+    }
+    
+    mode "master_orientation" {
+        bindsym $left layout master orientation left; mode default
+        bindsym $right layout master orientation right; mode default
+        bindsym $up layout master orientation top; mode default
+        bindsym $down layout master orientation bottom; mode default
+        bindsym c layout master orientation center; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    mode "dwindle" {
+        import default
+        bindsym $mod+s layout dwindle toggle
+        bindsym $mod+o layout dwindle swap
+        bindsym $mod+i mode "dwindle_preselect"
+    }
+    
+    mode "dwindle_preselect" {
+        bindsym $left layout dwindle preselect left; mode default
+        bindsym $right layout dwindle preselect right; mode default
+        bindsym $up layout dwindle preselect up; mode default
+        bindsym $down layout dwindle preselect down; mode default
+        # Forget it
+        bindsym n layout dwindle preselect none; mode default
+    
+        # Return to default mode
+        bindsym Escape mode "default"
+    }
+    
+    layout_options master mode "master"
+    layout_options dwindle mode "dwindle"
+```
+
+If a mode doesn't `import default`, it needs its own bindings for everything.
+
+There is a longer explanation in the section `LAYOUTS` of `man 5 scroll`, and an example
+with more key bindings in the
+[TUTORIAL](https://github.com/dawsers/scroll/blob/master/TUTORIAL.md#column-and-row-layouts).
 
 ### Resizing
 
@@ -1613,7 +1777,10 @@ from overview mode. Those windows will change the border color to the one
 specified in the option `client.selected`.
 
 Use `selection toggle` to select/deselect a window (in window mode)
-or a full container (in top-level mode).
+or a full container (in top-level mode). Inside a split or a layout, the mode
+doesn't matter: it selects the window or the group of windows that has
+focus. To select all of the column or row from there, use `focus top_level`
+first.
 
 If you want to clear a selection, instead of "toggling" each window/container,
 you can call `selection reset`, which will clear all the selected items.
@@ -1846,6 +2013,40 @@ is `[0.33333333, 0.5, 0.66666667, 1.0]`. These are the fractions `cycle_size`
 will use when resizing the height of windows/rows.
 
 
+### Options for Layouts
+
+`layout_options <layout> <option> <value>` sets the options of each
+[layout](#layouts). For example:
+
+``` config
+layout_options master {
+    ratio 0.6
+    orientation center
+}
+layout_options dwindle width 0.75
+```
+
+`width` and `height`: default is `1.0`. Size of new columns/rows with this layout,
+as a fraction of the workspace. `0` means use `layout_default_width` or
+`layout_default_height`. `none` always uses those two.
+
+`mode`: binding mode that replaces the default one while the focus is in this layout.
+If you don't set it, the layout uses the default one. This option also works for `none`.
+
+`ratio`: in `master`, the fraction for the master area. Default is `0.55`. In
+`dwindle`, the fraction kept by a window when split. Default is `0.5`.
+
+`orientation`: `<left|right|up|down|center>` (`master`). Default is `left`.
+
+`new_master`: `<yes|no>` (`master`). Default is `no`. If `yes`, new windows become
+the master.
+
+`split_width_multiplier`: (`dwindle`) default is `1.0`. Use a smaller number to get
+more vertical splits in wide monitors.
+
+You can also use `layout_options` at runtime. `width`, `height`, `orientation` and the
+`ratio` of `master` only change new columns/rows.
+
 ### Per Output Options
 
 `layout_type`: `<horizontal|vertical>`. You can set it per output, or let
@@ -2009,6 +2210,13 @@ with value the inverse of the output's fractional scale.
 clients that don't implement the xdg-activation protocol correctly will be able
 to activate focus on other windows. See `focus_on_window_activation` to set the
 state of the activated window to `urgent` or `focused`.
+
+`focus_layout <true|false|toggle>`: The default value is `true`. If `true`, when you
+focus a window in a column/row with a [layout](#layouts) or with [splits](#splits),
+the workspace scrolls until the full top level container is in the viewport.
+If `false`, it scrolls only enough to show the window, so nothing moves if you can
+already see it. It has no effect when there is a pinned column/row, or with the
+modifiers `center_horiz` and `center_vert`.
 
 `center_horizontal_if_fits <true|false|toggle>`: The default value is `true`.
 If `true`, whenever all the columns in the workspace fit in the viewport, they
@@ -2492,13 +2700,16 @@ static void ipc_json_describe_view(struct sway_container *c, json_object *object
 
 ## What are the Differences between *sway* and *scroll*?
 
-They share most commands and configuration syntax, but *scroll* only supports a
-scrolling layout similar to [PaperWM](https://github.com/paperwm/PaperWM),
+They share most commands and configuration syntax, but the workspaces of *scroll*
+only support a scrolling layout similar to [PaperWM](https://github.com/paperwm/PaperWM),
 [niri](https://github.com/YaLTeR/niri) or [hyprscroller](https://github.com/dawsers/hyprscroller).
 
 *scroll* removes all the original *sway*/*i3* layouts, but still allows
 [splits](#splits), so you can merge scrolling and manual tiling containers. It
 also adds many new features, among them:
+
+* [layouts](#layouts): the windows of each column or
+  row can have a `splitv`, `splith`, `master` or `dwindle` layout.
 
 * Animations: *scroll* supports very customizable animations.
 
@@ -2562,8 +2773,8 @@ each one of them:
 ### Runtime Only Commands
 
 `align`, `animations_enable`, `cycle_size`, `decoration`, `filter`, `fit_size`,
-`floating_on_top`, `focus begin/end`, `focus_ring`, `fullscreen application|layout`,
-`jump`, `layout_transpose`,
+`floating_on_top`, `focus begin/end`, `focus top_level|window`, `focus_ring`,
+`fullscreen application|layout`, `jump`, `layout`, `layout_transpose`,
 `move beginning|end nomode`, `pin`, `resize` for floating windows,
 `scale_content`, `scale_workspace`, `scratchpad_minimize_view`,
 `scratchpad jump`, `selection`, `set_mode`, `set_size`, `space`,
@@ -2576,9 +2787,9 @@ insertion location.
 
 `center_horizontal_if_fits`, `center_vertical_if_fits`,
 `default_decoration`, `default_border csd`, `default_floating_border csd`,
-`focus_follows_mouse full`, `focus_wrapping stay`,
+`focus_follows_mouse full`, `focus_layout`, `focus_wrapping stay`,
 `fullscreen_on_request default|layout`, `import`, `layer_blur`, `titlebar_border_radius`,
-`kill focused|unfocused|all`, `send_shortcut`, `workspace swap`,
+`kill focused|unfocused|all`, `layout_options`, `send_shortcut`, `workspace swap`,
 `virtual_output`, `workspace_special_close_on_empty`,
 `workspace_special_dim_color`, `workspace_special_hide_on_switch`,
 `workspace_special_ipc`, `workspace_special_next_prev`,

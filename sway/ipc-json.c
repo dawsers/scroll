@@ -18,6 +18,7 @@
 #include "sway/tree/workspace.h"
 #include "sway/tree/virtual_output.h"
 #include "sway/tree/space.h"
+#include "sway/tree/tiler.h"
 #include "sway/output.h"
 #include "sway/layers.h"
 #include "sway/input/input-manager.h"
@@ -771,6 +772,11 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 	json_object_object_add(object, "orientation",
 			json_object_new_string(
 				ipc_json_orientation_description(c->pending.layout)));
+
+	if (layout_container_is_toplevel(c) && !floating) {
+		json_object_object_add(object, "layout_kind",
+			json_object_new_string(tiler_kind_name(tiler_kind(c))));
+	}
 
 	bool urgent = c->view ?
 		view_is_urgent(c->view) : container_has_urgent_child(c);
@@ -1651,6 +1657,8 @@ json_object *ipc_json_describe_scroller(struct sway_workspace *workspace) {
 	json_object_object_add(object, "floating", json_object_new_boolean(floating));
 	bool infinite = layout_modifiers_get_infinite(workspace);
 	json_object_object_add(object, "infinite", json_object_new_boolean(infinite));
+	json_object_object_add(object, "layout",
+		json_object_new_string(tiler_kind_name(layout_modifiers_get_layout(workspace))));
 
 	return object;
 }

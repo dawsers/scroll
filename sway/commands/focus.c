@@ -9,6 +9,7 @@
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/root.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/tree/virtual_output.h"
@@ -199,13 +200,21 @@ static struct sway_node *node_get_in_direction_tiling(
 				}
 			}
 		} else if (dir == DIR_BEGIN || dir == DIR_END) {
-			// We move focus within this container if the layout mode is the
-			// same as the container's
-			struct sway_workspace *workspace = config->handler_context.workspace;
-			enum sway_container_layout mode = layout_modifiers_get_mode(workspace);
-			if (mode == parent_layout) {
+			desired = dir == DIR_BEGIN ? 0 : siblings->length - 1;
+			const enum sway_layout_kind kind = tiler_kind(container);
+			if (kind == LAYOUT_NONE) {
+				// We move focus within this container if the layout mode is the
+				// same as the container's
+				struct sway_workspace *workspace = config->handler_context.workspace;
+				can_move = layout_modifiers_get_mode(workspace) == parent_layout;
+			} else if (siblings->length > 1 || !current->pending.parent) {
+				// In a layout, the mode doesn't matter
+				if (kind == LAYOUT_MASTER && current->pending.parent) {
+					return &tiler_area_end(current, dir == DIR_BEGIN)->node;
+				} else if (desired == idx) {
+					return NULL;
+				}
 				can_move = true;
-				desired = dir == DIR_BEGIN ? 0 : siblings->length - 1;
 			}
 		}
 
@@ -420,29 +429,31 @@ static struct cmd_results *focus_output(struct sway_seat *seat,
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
-static struct cmd_results *focus_parent(void) {
+static struct cmd_results *focus_parent(bool top_level) {
 	struct sway_seat *seat = config->handler_context.seat;
 	struct sway_container *con = config->handler_context.container;
 	if (!con || con->pending.fullscreen_mode || !con->pending.parent) {
 		return cmd_results_new(CMD_SUCCESS, NULL);
 	}
-	seat_set_focus_container(seat, con->pending.parent);
+	do {
+		con = con->pending.parent;
+	} while (top_level && con->pending.parent);
+	seat_set_focus_container(seat, con);
 	seat_consider_warp_to_focus(seat);
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
-static struct cmd_results *focus_child(void) {
+static struct cmd_results *focus_child(bool window) {
 	struct sway_seat *seat = config->handler_context.seat;
 	struct sway_container *con = config->handler_context.container;
 	if (!con || con->view || con->pending.children->length == 0) {
 		return cmd_results_new(CMD_SUCCESS, NULL);
 	}
-	struct sway_node *focus = seat_get_active_tiling_child(seat, &con->node);
-	if (!focus) {
-		struct sway_container *child = con->pending.children->items[0];
-		focus = &child->node;
-	}
-	seat_set_focus(seat, focus);
+	do {
+		struct sway_node *active = seat_get_active_tiling_child(seat, &con->node);
+		con = active ? active->sway_container : con->pending.children->items[0];
+	} while (window && !con->view && con->pending.children->length > 0);
+	seat_set_focus_container(seat, con);
 	seat_consider_warp_to_focus(seat);
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
@@ -500,10 +511,16 @@ struct cmd_results *cmd_focus(int argc, char **argv) {
 	}
 
 	if (strcasecmp(argv[0], "parent") == 0) {
-		return focus_parent();
+		return focus_parent(false);
+	}
+	if (strcasecmp(argv[0], "top_level") == 0) {
+		return focus_parent(true);
 	}
 	if (strcasecmp(argv[0], "child") == 0) {
-		return focus_child();
+		return focus_child(false);
+	}
+	if (strcasecmp(argv[0], "window") == 0) {
+		return focus_child(true);
 	}
 
 	enum sway_layout_direction direction = DIR_INVALID;
@@ -511,7 +528,7 @@ struct cmd_results *cmd_focus(int argc, char **argv) {
 	if (!parse_direction(argv[0], &direction)) {
 		if (!get_direction_from_next_prev(container, seat, argv[0], &direction)) {
 			return cmd_results_new(CMD_INVALID,
-				"Expected 'focus <direction|next|prev|parent|child|mode_toggle|floating|tiling>' "
+				"Expected 'focus <direction|next|prev|parent|top_level|child|window|mode_toggle|floating|tiling>' "
 				"or 'focus output <direction|name>'");
 		} else if (argc == 2 && strcasecmp(argv[1], "sibling") == 0) {
 			descend = false;

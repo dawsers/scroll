@@ -29,6 +29,15 @@ struct cmd_results *cmd_center_vertical_if_fits(int argc, char **argv) {
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
+struct cmd_results *cmd_focus_layout(int argc, char **argv) {
+	struct cmd_results *error;
+	if ((error = checkarg(argc, "focus_layout", EXPECTED_EQUAL_TO, 1))) {
+		return error;
+	}
+	config->focus_layout = parse_boolean(argv[0], config->focus_layout);
+	return cmd_results_new(CMD_SUCCESS, NULL);
+}
+
 struct cmd_results *cmd_cursor_shake_magnify(int argc, char **argv) {
 	struct cmd_results *error =
 		checkarg(argc, "cursor_shake_magnify", EXPECTED_EQUAL_TO, 1);

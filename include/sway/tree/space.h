@@ -25,6 +25,7 @@ struct sway_space_container {
 	double width_fraction;
 	double height_fraction;
 	enum sway_container_layout layout;
+	struct sway_tiler tiler;
 	double x, y;
 	double width, height;
 };

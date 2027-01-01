@@ -106,6 +106,7 @@ struct sway_scroller {
 		bool center_vertical;
 		bool floating;
 		bool infinite;
+		enum sway_layout_kind layout;
 	} modifiers;
 
 	bool locked; // locked status of the infinite canvas. Use layout_locked() to read it
@@ -156,6 +157,17 @@ struct sway_scroller_modifiers {
 	bool floating;
 	bool infinite_set;
 	bool infinite;
+	enum sway_layout_kind layout;
+};
+
+struct sway_layout_options {
+	double width, height; // 0.0 for layout_default_width/height
+	double ratio;
+	enum wlr_edges side;
+	bool centered;
+	bool new_master;
+	double split_width_multiplier;
+	char *mode; // binding mode that replaces default
 };
 
 struct sway_scroller_output_options {
@@ -223,6 +235,7 @@ void layout_modifiers_set_center_vertical(struct sway_workspace *workspace, bool
 void layout_modifiers_set_reorder(struct sway_workspace *workspace, enum sway_layout_reorder reorder);
 void layout_modifiers_set_floating(struct sway_workspace *workspace, bool floating);
 void layout_modifiers_set_infinite(struct sway_workspace *workspace, bool infinite);
+void layout_modifiers_set_layout(struct sway_workspace *workspace, enum sway_layout_kind kind);
 
 enum sway_container_layout layout_modifiers_get_mode(struct sway_workspace *workspace);
 enum sway_layout_insert layout_modifiers_get_insert(struct sway_workspace *workspace);
@@ -233,6 +246,7 @@ bool layout_modifiers_get_center_vertical(struct sway_workspace *workspace);
 enum sway_layout_reorder layout_modifiers_get_reorder(struct sway_workspace *workspace);
 bool layout_modifiers_get_floating(struct sway_workspace *workspace);
 bool layout_modifiers_get_infinite(struct sway_workspace *workspace);
+enum sway_layout_kind layout_modifiers_get_layout(struct sway_workspace *workspace);
 
 void layout_workspace_set_align(struct sway_workspace *workspace, enum sway_layout_align align);
 enum sway_layout_align layout_workspace_get_align(struct sway_workspace *workspace);
@@ -266,6 +280,32 @@ double layout_resize_get_fraction(struct sway_container *container,
 bool layout_resize_set_fraction(struct sway_container *container,
 		enum sway_layout_axis axis, double fraction);
 
+
+// Update the new sizes for a `container` leaving its current workspace for `workspace`
+void layout_leave(struct sway_container *container, struct sway_workspace *workspace);
+
+// Prepare a top level `column` to be of `kind`
+void layout_toplevel_set_kind(struct sway_container *column, enum sway_layout_kind kind);
+// The same, but using its workspace's kind
+void layout_toplevel_set_default_kind(struct sway_container *column);
+
+// Does `move nomode` move the whole container?
+bool layout_nomode_moves_all(struct sway_container *container, enum sway_layout_direction dir);
+
+// A container movement operation should be encapsulated between `layout_move_begin()
+// and layout_move_end() to make sure all the relevant layouts get updated correctly
+//
+// `sway_layout_move` stores the origin data for the move operation
+struct sway_layout_move {
+	struct sway_container *column;
+	struct sway_container *container;
+	double container_size;
+	bool manual; // manual splits
+	struct sway_container *column_child; // to arrange fractions
+	double column_child_size;
+};
+struct sway_layout_move layout_move_begin(struct sway_container *container);
+void layout_move_end(const struct sway_layout_move *move);
 
 // Layout API
 struct sway_container *layout_wrap_into_container(struct sway_container *child,	enum sway_container_layout layout);

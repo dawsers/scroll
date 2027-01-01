@@ -25,6 +25,7 @@
 #include "sway/server.h"
 #include "sway/swaynag.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/tiler.h"
 #include "sway/log.h"
 #include "pango.h"
 #include "stringop.h"
@@ -111,6 +112,9 @@ void free_config(struct sway_config *config) {
 			free_sway_variable(config->symbols->items[i]);
 		}
 		list_free(config->symbols);
+	}
+	for (int i = 0; i < LAYOUT_COUNT; ++i) {
+		free(config->layout_options[i].mode);
 	}
 	if (config->modes) {
 		for (int i = 0; i < config->modes->length; ++i) {
@@ -266,6 +270,15 @@ static void config_defaults(struct sway_config *config) {
 
 	config->layout_default_width = 0.5;
 	config->layout_default_height = 1.0;
+	for (int i = LAYOUT_SPLITV; i < LAYOUT_COUNT; ++i) {
+		config->layout_options[i] = (struct sway_layout_options){
+			.width = 1.0,
+			.height = 1.0,
+			.ratio = i == LAYOUT_MASTER ? 0.55 : 0.5,
+			.side = WLR_EDGE_LEFT,
+			.split_width_multiplier = 1.0,
+		};
+	}
 	if (!(config->layout_widths = create_list())) goto cleanup;
 	double sizes[] = { 0.33333333, 0.5, 0.66666667, 1.0 };
 	for (int i = 0; i < 4; ++i) {
@@ -389,6 +402,7 @@ static void config_defaults(struct sway_config *config) {
 	config->focus_follows_mouse = FOLLOWS_YES;
 	config->mouse_warping = WARP_OUTPUT;
 	config->focus_wrapping = WRAP_NO;
+	config->focus_layout = true;
 	config->workspace_switch_wrapping = true;
 	config->validating = false;
 	config->reloading = false;
@@ -636,6 +650,20 @@ static void check_imports(void) {
 	}
 }
 
+static void check_layout_modes(void) {
+	for (int i = LAYOUT_NONE; i < LAYOUT_COUNT; ++i) {
+		const char *name = config->layout_options[i].mode;
+		if (!name || mode_find(name)) {
+			continue;
+		}
+		sway_log(SWAY_ERROR, "Layout `%s' uses unknown mode `%s'", tiler_kind_name(i), name);
+		if (!config->validating) {
+			swaynag_log(config->swaynag_command, &config->swaynag_config_errors,
+					"Layout `%s' uses unknown mode `%s'", tiler_kind_name(i), name);
+		}
+	}
+}
+
 bool load_main_config(const char *file, bool is_active, bool validating) {
 	char *path;
 	if (file != NULL) {
@@ -705,6 +733,7 @@ bool load_main_config(const char *file, bool is_active, bool validating) {
 
 	bool success = load_config(path, config, &config->swaynag_config_errors);
 	check_imports();
+	check_layout_modes();
 
 	if (validating) {
 		free_config(config);

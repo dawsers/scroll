@@ -6,6 +6,7 @@
 #include "sway/tree/container.h"
 #include "sway/tree/layout.h"
 #include "sway/tree/root.h"
+#include "sway/tree/tiler.h"
 #include "sway/tree/workspace.h"
 
 static struct cmd_results *check_container(struct sway_container *con) {
@@ -14,6 +15,10 @@ static struct cmd_results *check_container(struct sway_container *con) {
 	}
 	if (container_is_floating_or_child(con)) {
 		return cmd_results_new(CMD_FAILURE, "Cannot split a floating container");
+	}
+	if (tiler_is_auto(con)) {
+		return cmd_results_new(CMD_FAILURE, "Cannot split manually in a '%s' layout",
+			tiler_kind_name(tiler_kind(con)));
 	}
 	if (con->pending.fullscreen_mode != FULLSCREEN_NONE) {
 		return cmd_results_new(CMD_FAILURE, "Cannot split a full screen container");

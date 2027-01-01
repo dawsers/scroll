@@ -50,6 +50,7 @@ static void fill_container(struct sway_space *space, struct sway_workspace *work
 	container->width_fraction = space_container->width_fraction;
 	container->height_fraction = space_container->height_fraction;
 	container->pending.layout = container_layout(space, workspace, space_container);
+	container->tiler = space_container->tiler;
 	if (container_is_floating(container) && workspace) {
 		struct sway_output *output = workspace->output;
 		const bool pans = layout_container_pans(container);
@@ -385,6 +386,7 @@ static struct sway_space_container *space_container_create(struct sway_container
 	space_container->width_fraction = container->width_fraction;
 	space_container->height_fraction = container->height_fraction;
 	space_container->layout = container->pending.layout;
+	space_container->tiler = container->tiler;
 	return space_container;
 }
 

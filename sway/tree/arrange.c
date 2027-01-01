@@ -17,6 +17,7 @@
 #include "sway/tree/workspace.h"
 #include "sway/tree/view.h"
 #include "sway/tree/layout.h"
+#include "sway/tree/tiler.h"
 #include "list.h"
 #include "sway/log.h"
 #include "util.h"
@@ -579,6 +580,10 @@ static double get_active_position(struct sway_workspace *workspace,
 	}
 }
 
+static double get_focus_position(struct sway_workspace *workspace,
+		const struct wlr_fbox *vp, enum sway_container_layout layout,
+		list_t *children, int active_idx, int gaps, double before, double after);
+
 // The viewport vp is the workspace box (the usable area minus gaps_out) in
 // layout coordinates, which are unscaled: for a scaled workspace it is the
 // workspace box scaled down around the center of the output area, so it covers
@@ -613,6 +618,8 @@ static double compute_active_offset(struct sway_workspace *workspace,
 	            double start = 0.5 * (vp->width - twidth);
 		        return vp->x + start + lwidth + gaps;
 			}
+        } else if (!config->focus_layout && !pin) {
+			return get_focus_position(workspace, vp, layout, children, active_idx, gaps, lwidth, rwidth);
         }
 	} else {
 		bool center = layout_modifiers_get_center_vertical(workspace);
@@ -635,6 +642,8 @@ static double compute_active_offset(struct sway_workspace *workspace,
 	            double start = 0.5 * (vp->height - theight);
 		        return vp->y + start + lheight + gaps;
 			}
+        } else if (!config->focus_layout && !pin) {
+			return get_focus_position(workspace, vp, layout, children, active_idx, gaps, lheight, rheight);
         }
 	}
 	if (pin) {
@@ -665,12 +674,14 @@ static enum sway_layout_align_axis layout_alignment_axis(struct sway_workspace *
 // Split containers may grow beyond their content to contain a child with
 // forced size (toggle_size, fullscreen layout, etc.). So those containers
 // need to scroll to show the focused child. Returns the container to show,
-// and in `offset` its position from the origin of `container`
+// and in `offset` its position from the origin of `container`.
+// When `focus` is not NULL, if it is in `container`, make it the target,
+// otherwise the last focused window in `container`
 static struct sway_container *scroll_target(struct sway_container *container,
-		bool horizontal, int gaps, double *offset) {
+		bool horizontal, int gaps, struct sway_container *focus, double *offset) {
 	*offset = 0.0;
 	struct sway_container *target = container;
-	while (!target->view && (horizontal ?
+	while (!target->view && (focus ? target != focus : horizontal ?
 			target->pending.width > target->base_width + 0.5 :
 			target->pending.height > target->base_height + 0.5)) {
 		list_t *children = target->pending.children;
@@ -716,6 +727,27 @@ static double scroll_target_position(struct sway_workspace *workspace,
 		return first;
 	}
 	return fmin(fmax(position, first), last);
+}
+
+// With `focus_layout false`, only the focused container has to be in the
+// viewport, not all the top level. `before` is the length of the containers
+// before the active one, and `after`, the rest
+static double get_focus_position(struct sway_workspace *workspace,
+		const struct wlr_fbox *vp, enum sway_container_layout layout,
+		list_t *children, int active_idx, int gaps, double before, double after) {
+	const bool horizontal = layout == L_HORIZ;
+	struct sway_container *active = children->items[active_idx];
+	struct sway_container *focus = seat_get_focus_inactive_tiling(input_manager_current_seat(), workspace);
+	double inner = 0.0;
+	struct sway_container *target = scroll_target(active, horizontal, gaps, focus, &inner);
+	if (target == active) {
+		return get_active_position(workspace, vp, layout, children, active_idx, gaps);
+	}
+	const double position = (horizontal ? active->pending.x : active->pending.y) + inner;
+	const double offset = scroll_target_position(workspace, vp, layout, target, position, gaps) - inner;
+	const double start = horizontal ? vp->x : vp->y;
+	const double length = horizontal ? vp->width : vp->height;
+	return fmin(fmax(offset, start + length - after + gaps), start + before + gaps);
 }
 
 static double container_missing_length(struct sway_workspace *workspace,
@@ -821,7 +853,7 @@ static void arrange_children_positions(struct sway_workspace *workspace,
 	} else {
 		uint32_t aligned = layout_alignment_axis(workspace, active, workspace_layout, layout);
 		double inner = 0.0;
-		struct sway_container *target = scroll_target(active, layout == L_HORIZ, gaps, &inner);
+		struct sway_container *target = scroll_target(active, layout == L_HORIZ, gaps, NULL, &inner);
 		if (aligned != ALIGN_AXIS_NONE) {
 			offset = aligned == ALIGN_AXIS_H ? active->pending.x : active->pending.y;
 		} else if (target != active) {
@@ -1152,6 +1184,12 @@ void arrange_workspace(struct sway_workspace *workspace) {
 	node_set_dirty(&workspace->node);
 	sway_log(SWAY_DEBUG, "Arranging workspace '%s' at %f, %f", workspace->name,
 			workspace->x, workspace->y);
+	if (!workspace->fullscreen && layout_modifiers_get_fit(workspace) != FIT_NONE) {
+		fit_workspace(workspace);
+	}
+	for (int i = 0; i < workspace->tiling->length; ++i) {
+		tiler_arrange(workspace->tiling->items[i]);
+	}
 	if (workspace->fullscreen) {
 		struct sway_container *fs = workspace->fullscreen;
 		struct wlr_box *box = workspace_get_output_area(workspace);
@@ -1163,11 +1201,6 @@ void arrange_workspace(struct sway_workspace *workspace) {
 	} else {
 		struct wlr_box box;
 		workspace_get_box(workspace, &box);
-
-		enum sway_layout_fit fit = layout_modifiers_get_fit(workspace);
-		if (fit != FIT_NONE) {
-			fit_workspace(workspace);
-		}
 
 		arrange_children(workspace->tiling, layout_get_type(workspace), &box);
 		arrange_floating(workspace->floating);
