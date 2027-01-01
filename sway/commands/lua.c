@@ -130,7 +130,7 @@ cleanup:
 
 	err = lua_pcall(config->lua.state, 2, LUA_MULTRET, 0);
 	if (err != LUA_OK) {
-		const char *str = luaL_checkstring(config->lua.state, -1);
+		const char *str = lua_tostring(config->lua.state, -1);
 		if (str) {
 			res = cmd_results_new(CMD_FAILURE, "Error %s executing lua script %s", str, expanded_path);
 		} else {
@@ -168,7 +168,7 @@ struct cmd_results *cmd_lua_eval(int argc, char **argv) {
 
 	int err = luaL_loadstring(config->lua.state, argv[1]);
 	if (err != LUA_OK) {
-		const char *str = luaL_checkstring(config->lua.state, -1);
+		const char *str = lua_tostring(config->lua.state, -1);
 		if (str) {
 			res = cmd_results_new(CMD_FAILURE, "Error %s loading lua string", str);
 		} else {
@@ -187,7 +187,7 @@ struct cmd_results *cmd_lua_eval(int argc, char **argv) {
 
 	err = lua_pcall(config->lua.state, 2, LUA_MULTRET, 0);
 	if (err != LUA_OK) {
-		const char *str = luaL_checkstring(config->lua.state, -1);
+		const char *str = lua_tostring(config->lua.state, -1);
 		if (str) {
 			res = cmd_results_new(CMD_FAILURE, "Error %s executing lua script %s", str, argv[0]);
 		} else {

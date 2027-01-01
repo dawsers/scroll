@@ -531,8 +531,9 @@ static int scroll_command(lua_State *L) {
 			lua_pushinteger(L, result->status);
 		}
 		lua_rawseti(L, -2, i + 1);
+		free_cmd_results(result);
 	}
-	list_free_items_and_destroy(results);
+	list_free(results);
 	free(cmd);
 	if (commit) {
 		transaction_commit_dirty();
@@ -2469,9 +2470,10 @@ static void execute_buffer(json_object *obj, const char *buf) {
 		free(buffer);
 	}
 	if (err != LUA_OK) {
+		const char *msg = lua_tostring(config->lua.state, -1);
 		json_object_object_add(obj, "success", json_object_new_boolean(false));
 		json_object_object_add(obj, "error",
-			json_object_new_string(lua_tostring(config->lua.state, -1)));
+			json_object_new_string(msg ? msg : "unknown error"));
 		lua_pop(config->lua.state, 1);
 	} else {
 		json_object_object_add(obj, "success", json_object_new_boolean(true));
