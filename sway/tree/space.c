@@ -119,6 +119,7 @@ static struct sway_container *layout_space_container_restore_tiling(struct sway_
 			if (parent) {
 				container->pending.parent = parent;
 				list_add(parent->pending.children, container);
+				container_insert_update_parent_fullscreen_layout(parent, container);
 				node_set_dirty(&parent->node);
 			} else {
 				list_add(workspace->tiling, container);
@@ -155,6 +156,7 @@ static struct sway_container *layout_space_container_restore_tiling(struct sway_
 			arrange_container(container);
 			node_set_dirty(&container->node);
 			list_add(parent->pending.children, container);
+			container_insert_update_parent_fullscreen_layout(parent, container);
 			fill_container(space, workspace, space_container, container);
 			space_restored_add(restored, space_container, container);
 			container_update_representation(container);
