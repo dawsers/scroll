@@ -18,6 +18,7 @@ static void detach_container(struct sway_container *container,
 		struct sway_container *parent = container->pending.parent;
 		struct sway_workspace *old_workspace = container->pending.workspace;
 		container_detach(container);
+		container->pending.workspace = workspace;
 		if (parent) {
 			container_reap_empty(parent);
 		}
