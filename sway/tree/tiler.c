@@ -188,13 +188,19 @@ static void place(struct sway_container *con, struct sway_container *parent, int
 		*fraction(con, parent->pending.layout) = 0.0; // equal share
 		con->toggle_size.state = TOGGLE_STATE_NONE;
 	}
-	if (old != parent) {
-		if (old->pending.children->length == 0) {
-			replace_aligned(old, con);
-		}
-		container_reap_empty(old);
+	if (old->pending.children->length == 0) {
+		replace_aligned(old, con);
 	}
 	node_set_dirty(&con->node);
+}
+
+static void remove_empty_splits(struct sway_container *con) {
+	for (int i = con->pending.children->length - 1; i >= 0; --i) {
+		if (!child(con, i)->view) {
+			remove_empty_splits(child(con, i));
+		}
+	}
+	container_reap_empty(con);
 }
 
 // Shapes
@@ -454,6 +460,7 @@ void tiler_arrange(struct sway_container *top) {
 	} else {
 		split_arrange(top);
 	}
+	remove_empty_splits(top);
 	tiler_release();
 	focus_new_splits();
 }
@@ -478,6 +485,7 @@ void tiler_convert(struct sway_container *top, enum sway_layout_kind kind) {
 	for (int i = 0; i < windows->length; ++i) {
 		place(window_at(windows, i), top, i);
 	}
+	remove_empty_splits(top);
 	tiler_release();
 	list_free(windows);
 	layout_toplevel_set_kind(top, kind);
