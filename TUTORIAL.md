@@ -342,8 +342,8 @@ in *dwindle*. `$mod+o` swaps windows in both of them:
     mode "master_orientation" {
         bindsym $left layout master orientation left; mode default
         bindsym $right layout master orientation right; mode default
-        bindsym $up layout master orientation top; mode default
-        bindsym $down layout master orientation bottom; mode default
+        bindsym $up layout master orientation up; mode default
+        bindsym $down layout master orientation down; mode default
         bindsym c layout master orientation center; mode default
     
         # Return to default mode
